@@ -37,6 +37,8 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
 @keyframes progress { from{width:0} to{width:100%} }
 .copy.exit-left { animation:exit-left var(--motion) cubic-bezier(.65,0,.35,1) both; }
 .copy.enter-right { animation:enter-right var(--motion) cubic-bezier(.2,.75,.25,1) both; }
+.copy.exit-up { animation:exit-up var(--motion) cubic-bezier(.65,0,.35,1) both; }
+.copy.enter-down { animation:enter-down var(--motion) cubic-bezier(.2,.75,.25,1) both; }
 .copy.exit-right { animation:exit-right var(--motion) cubic-bezier(.65,0,.35,1) both; }
 .copy.enter-left { animation:enter-left var(--motion) cubic-bezier(.2,.75,.25,1) both; }
 .copy.fade-out { animation:fade-out var(--motion) ease both; }
@@ -371,12 +373,14 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
   function fitHeadline() {
     ui.headline.style.fontSize = "";
     if (!config.autoFit) return;
-    const max = clampNumber(config.titleSize,34,10,120), available = Math.max(80,ui.rotator.clientWidth-24);
+    const max=clampNumber(config.titleSize,34,10,120), available=Math.max(80,ui.rotator.clientWidth-24);
     let size=max; while(size>10 && ui.headline.scrollWidth>available){size--;ui.headline.style.fontSize=`${size}px`;}
   }
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(fitHeadline).observe(ui.rotator);
 
   function restartProgress() {
     ui.progress.classList.remove("running");
+    ui.progress.style.animationDuration = `${clampNumber(activeItems[current]?.durationSeconds,config.intervalSeconds,1,3600)}s`;
     void ui.progress.offsetWidth;
     if (activeItems.length > 1 && sourceVisible) ui.progress.classList.add("running");
   }
@@ -416,7 +420,7 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
     if (intervalTimer) clearTimeout(intervalTimer);
     if (activeItems.length<=1 || !sourceVisible) return;
     const delay=clampNumber(activeItems[current]?.durationSeconds,config.intervalSeconds,1,3600)*1000;
-    intervalTimer=setTimeout(nextSlide,Math.max(delay,config.motionDurationMs*2));
+    intervalTimer=setTimeout(nextSlide,delay);
   }
 
   function restartRotation() {
@@ -425,7 +429,11 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
     intervalTimer=transitionTimer=null;
     ui.copy.classList.remove("exit-left","enter-right","exit-up","enter-down","fade-out","fade-in","zoom-out","zoom-in");
     activeItems=enabledItems(); current=0; transitioning=false;
-    setTheme(); renderCurrent(); restartProgress(); scheduleNext();
+    setTheme(); renderCurrent();
+    ui.copy.classList.remove("exit-left","enter-right","exit-up","enter-down","fade-out","fade-in","zoom-out","zoom-in");
+    ui.copy.classList.add("fade-in");
+    transitionTimer=setTimeout(()=>{ui.copy.classList.remove("fade-in");transitionTimer=null;},config.motionDurationMs);
+    restartProgress(); scheduleNext();
   }
 
   function saveSettings() {
