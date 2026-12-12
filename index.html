@@ -28,8 +28,8 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
 .eyebrow { margin-bottom:5px; color:var(--accent); font-size:12px; line-height:1.2; font-weight:400; letter-spacing:.12em; text-transform:none; }
 .eyebrow:empty { display:none; }
 .copy { will-change:transform,opacity; }
-.headline { font-size:var(--title-size,clamp(24px,3.1vw,36px)); line-height:1.12; font-weight:var(--title-weight,400); letter-spacing:var(--title-spacing,.035em); font-family:var(--title-font,var(--font)); overflow-wrap:anywhere; color:var(--text); text-shadow:0 0 5px color-mix(in srgb, var(--accent) 35%, transparent), 0 1px 2px rgba(0,0,0,.8); }
-.subtitle { display:table; margin-top:5px; padding-bottom:2px; color:var(--muted); font-size:var(--subtitle-size,clamp(17px,1.9vw,22px)); font-weight:var(--subtitle-weight,400); font-family:var(--subtitle-font,var(--font)); line-height:1.25; letter-spacing:.025em; overflow-wrap:anywhere; border-bottom:1px solid color-mix(in srgb, var(--muted) 60%, transparent); text-shadow:0 0 5px color-mix(in srgb, var(--muted) 28%, transparent), 0 1px 2px rgba(0,0,0,.85); }
+.headline { font-size:var(--title-size,clamp(24px,3.1vw,36px)); line-height:1.12; font-weight:var(--title-weight,400); letter-spacing:var(--title-spacing,.035em); font-family:var(--title-font,var(--font)); overflow-wrap:anywhere; color:var(--text); text-shadow:0 0 5px rgba(235,202,145,.28), 0 1px 2px rgba(0,0,0,.8); text-shadow:0 0 5px color-mix(in srgb, var(--accent) 35%, transparent), 0 1px 2px rgba(0,0,0,.8); }
+.subtitle { display:table; margin-top:5px; padding-bottom:2px; color:var(--muted); font-size:var(--subtitle-size,clamp(17px,1.9vw,22px)); font-weight:var(--subtitle-weight,400); font-family:var(--subtitle-font,var(--font)); line-height:1.25; letter-spacing:.025em; overflow-wrap:anywhere; border-bottom:1px solid rgba(230,214,185,.55); text-shadow:0 0 5px rgba(235,202,145,.22), 0 1px 2px rgba(0,0,0,.85); border-bottom:1px solid color-mix(in srgb, var(--muted) 60%, transparent); text-shadow:0 0 5px color-mix(in srgb, var(--muted) 28%, transparent), 0 1px 2px rgba(0,0,0,.85); }
 .subtitle:empty { display:none; }
 .progress-track { display:none; position:absolute; left:0; right:0; bottom:0; height:3px; background:rgba(255,255,255,.09); }
 .progress-fill { width:0; height:100%; background:var(--accent); }
@@ -101,7 +101,7 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
 .items-title { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:18px 0 10px; }
 .items-title strong { font-size:14px; }
 .items { display:flex; flex-direction:column; gap:9px; }
-.item { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto auto; gap:8px; align-items:center; padding:10px; border:1px solid #393246; border-radius:10px; background:#211d2a; }
+.item { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) 64px auto auto auto auto; gap:8px; align-items:center; padding:10px; border:1px solid #393246; border-radius:10px; background:#211d2a; }
 .item input { background:#17141e; }
 .item .enabled { width:18px; height:18px; accent-color:#a78bfa; }
 .item .small { padding:7px 9px; }
@@ -117,8 +117,7 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
 .font-note{margin-top:8px;color:#9991a7;font-size:12px;line-height:1.45}
 @media(max-width:650px) {
   .editor-grid { grid-template-columns:1fr; }
-  .item { grid-template-columns:1fr 1fr auto; }
-  .item .move { display:none; }
+  .item { grid-template-columns:1fr 1fr 64px auto; }
 }
 @media(prefers-reduced-motion:reduce) { .copy { animation-duration:1ms !important; } }
 </style>
@@ -235,9 +234,9 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
     subtitleWeight: 400,
     letterSpacing: 1.2,
     items: [
-      { title: "Добро пожаловать на стрим", subtitle: "Приятного просмотра!", enabled: true, durationSeconds: 6 },
-      { title: "Следите за обновлениями", subtitle: "Новости и важные объявления", enabled: true, durationSeconds: 6 },
-      { title: "Спасибо, что вы здесь", subtitle: "Ваша поддержка очень важна", enabled: true, durationSeconds: 6 }
+      { title: "Добро пожаловать на стрим", subtitle: "Приятного просмотра!", enabled: true },
+      { title: "Следите за обновлениями", subtitle: "Новости и важные объявления", enabled: true },
+      { title: "Спасибо, что вы здесь", subtitle: "Ваша поддержка очень важна", enabled: true }
     ]
   };
 
@@ -320,7 +319,7 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
     if (!Array.isArray(merged.items)) merged.items = base.items;
     merged.textAlign = ["left","center","right"].includes(merged.textAlign) ? merged.textAlign : "left";
     merged.autoFit = merged.autoFit !== false; merged.randomOrder = Boolean(merged.randomOrder);
-    merged.items = merged.items.filter(item => item && typeof item === "object").map(item => ({title:String(item.title??""),subtitle:String(item.subtitle??""),enabled:item.enabled!==false,durationSeconds:clampNumber(item.durationSeconds,merged.intervalSeconds,1,3600)}));
+    merged.items = merged.items.filter(item => item && typeof item === "object").map(item => ({title:String(item.title??""),subtitle:String(item.subtitle??""),enabled:item.enabled!==false,durationSeconds:item.durationSeconds==null?undefined:clampNumber(item.durationSeconds,merged.intervalSeconds,1,3600)}));
     return merged;
   }
 
@@ -330,9 +329,7 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
   }
 
   function enabledItems() {
-    const items = config.items.filter(item => item.enabled && item.title.trim()).map(item => ({...item}));
-    if (config.randomOrder) for (let i=items.length-1;i>0;i--) { const j=Math.floor(Math.random()*(i+1)); [items[i],items[j]]=[items[j],items[i]]; }
-    return items;
+    return config.items.filter(item => item.enabled && item.title.trim()).map(item => ({...item}));
   }
 
   function setTheme() {
@@ -371,16 +368,22 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
     fitHeadline();
   }
   function fitHeadline() {
-    ui.headline.style.fontSize = "";
+    const h = ui.headline;
+    h.style.fontSize = "";
     if (!config.autoFit) return;
-    const max=clampNumber(config.titleSize,34,10,120), available=Math.max(80,ui.rotator.clientWidth-24);
-    let size=max; while(size>10 && ui.headline.scrollWidth>available){size--;ui.headline.style.fontSize=`${size}px`;}
+    const max = clampNumber(config.titleSize, 34, 10, 120);
+    const available = h.clientWidth;
+    h.style.whiteSpace = "nowrap";
+    let size = max;
+    h.style.fontSize = size + "px";
+    while (size > 10 && h.scrollWidth > available) { size--; h.style.fontSize = size + "px"; }
+    h.style.whiteSpace = "";
   }
   if (typeof ResizeObserver !== "undefined") new ResizeObserver(fitHeadline).observe(ui.rotator);
 
   function restartProgress() {
     ui.progress.classList.remove("running");
-    ui.progress.style.animationDuration = `${clampNumber(activeItems[current]?.durationSeconds,config.intervalSeconds,1,3600)}s`;
+    ui.progress.style.animationDuration = `${clampNumber(activeItems[current]?.durationSeconds ?? config.intervalSeconds,config.intervalSeconds,1,3600)}s`;
     void ui.progress.offsetWidth;
     if (activeItems.length > 1 && sourceVisible) ui.progress.classList.add("running");
   }
@@ -398,7 +401,7 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
   function nextSlide() {
     if (activeItems.length <= 1 || transitioning || !sourceVisible) return;
     if (config.animation === "none") {
-      current = (current + 1) % activeItems.length; renderCurrent(); restartProgress(); scheduleNext(); return;
+      advanceCurrent(); renderCurrent(); restartProgress(); scheduleNext(); return;
     }
     const classes = animationClasses(); if (!classes) return;
     transitioning = true;
@@ -407,7 +410,7 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
     void ui.copy.offsetWidth; ui.copy.classList.add(outClass);
     transitionTimer = setTimeout(() => {
       if (!sourceVisible) return;
-      current=(current+1)%activeItems.length; renderCurrent();
+      advanceCurrent(); renderCurrent();
       ui.copy.classList.remove(outClass); void ui.copy.offsetWidth; ui.copy.classList.add(inClass);
       restartProgress();
       transitionTimer=setTimeout(()=>{
@@ -416,10 +419,18 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
     },config.motionDurationMs);
   }
 
+  function advanceCurrent() {
+    if (current + 1 < activeItems.length) { current++; return; }
+    if (config.randomOrder) {
+      for (let i=activeItems.length-1;i>0;i--) { const j=Math.floor(Math.random()*(i+1)); [activeItems[i],activeItems[j]]=[activeItems[j],activeItems[i]]; }
+    }
+    current=0;
+  }
+
   function scheduleNext() {
     if (intervalTimer) clearTimeout(intervalTimer);
     if (activeItems.length<=1 || !sourceVisible) return;
-    const delay=clampNumber(activeItems[current]?.durationSeconds,config.intervalSeconds,1,3600)*1000;
+    const delay=clampNumber(activeItems[current]?.durationSeconds ?? config.intervalSeconds,config.intervalSeconds,1,3600)*1000;
     intervalTimer=setTimeout(nextSlide,delay);
   }
 
@@ -431,8 +442,10 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
     activeItems=enabledItems(); current=0; transitioning=false;
     setTheme(); renderCurrent();
     ui.copy.classList.remove("exit-left","enter-right","exit-up","enter-down","fade-out","fade-in","zoom-out","zoom-in");
-    ui.copy.classList.add("fade-in");
-    transitionTimer=setTimeout(()=>{ui.copy.classList.remove("fade-in");transitionTimer=null;},config.motionDurationMs);
+    if (config.animation !== "none") {
+      ui.copy.classList.add("fade-in");
+      transitionTimer=setTimeout(()=>{ui.copy.classList.remove("fade-in");transitionTimer=null;},config.motionDurationMs);
+    }
     restartProgress(); scheduleNext();
   }
 
@@ -519,8 +532,8 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
         renderItemEditor();
       });
 
-      const duration=document.createElement("input"); duration.type="number"; duration.min="1"; duration.max="3600"; duration.value=item.durationSeconds??config.intervalSeconds; duration.title="Длительность показа (сек.)";
-      duration.addEventListener("input",()=>{item.durationSeconds=clampNumber(duration.value,config.intervalSeconds,1,3600);});
+      const duration=document.createElement("input"); duration.type="number"; duration.min="1"; duration.max="3600"; duration.value=item.durationSeconds??""; duration.placeholder=String(config.intervalSeconds); duration.title="Длительность показа (сек.); пусто — общий интервал";
+      duration.addEventListener("input",()=>{item.durationSeconds=duration.value.trim()===""?undefined:clampNumber(duration.value,config.intervalSeconds,1,3600);});
       row.append(title, subtitle, duration, enabled, up, down, remove);
       ui.items.append(row);
     });
