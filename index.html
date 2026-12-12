@@ -21,15 +21,15 @@
 html, body { width:100%; height:100%; margin:0; overflow:hidden; background:transparent; font-family:var(--font); color:var(--text); }
 .stage { width:100%; height:100%; display:flex; align-items:center; justify-content:center; padding:8px; }
 .rotator {
-  position:relative; width:min(100%,900px); min-height:0; padding:4px 8px 8px;
+  position:relative; width:min(100%,900px); min-height:76px; padding:4px 8px 8px;
   overflow:hidden; border:0; border-radius:0; background:var(--panel); box-shadow:none;
   backdrop-filter:none; -webkit-backdrop-filter:none; text-align:left;
 }
 .eyebrow { margin-bottom:5px; color:var(--accent); font-size:12px; line-height:1.2; font-weight:400; letter-spacing:.12em; text-transform:none; }
 .eyebrow:empty { display:none; }
 .copy { will-change:transform,opacity; }
-.headline { font-size:var(--title-size,clamp(24px,3.1vw,36px)); line-height:1.12; font-weight:400; letter-spacing:var(--title-spacing,.035em); font-family:var(--title-font,var(--font)); overflow-wrap:anywhere; color:var(--text); text-shadow:0 0 5px rgba(235,202,145,.28), 0 1px 2px rgba(0,0,0,.8); }
-.subtitle { display:table; margin-top:5px; padding-bottom:2px; color:var(--muted); font-size:var(--subtitle-size,clamp(17px,1.9vw,22px)); font-weight:400; font-family:var(--subtitle-font,var(--font)); line-height:1.25; letter-spacing:.025em; overflow-wrap:anywhere; border-bottom:1px solid rgba(230,214,185,.55); text-shadow:0 0 5px rgba(235,202,145,.22), 0 1px 2px rgba(0,0,0,.85); }
+.headline { font-size:var(--title-size,clamp(24px,3.1vw,36px)); line-height:1.12; font-weight:var(--title-weight,400); letter-spacing:var(--title-spacing,.035em); font-family:var(--title-font,var(--font)); overflow-wrap:anywhere; color:var(--text); text-shadow:0 0 5px color-mix(in srgb, var(--accent) 35%, transparent), 0 1px 2px rgba(0,0,0,.8); }
+.subtitle { display:table; margin-top:5px; padding-bottom:2px; color:var(--muted); font-size:var(--subtitle-size,clamp(17px,1.9vw,22px)); font-weight:var(--subtitle-weight,400); font-family:var(--subtitle-font,var(--font)); line-height:1.25; letter-spacing:.025em; overflow-wrap:anywhere; border-bottom:1px solid color-mix(in srgb, var(--muted) 60%, transparent); text-shadow:0 0 5px color-mix(in srgb, var(--muted) 28%, transparent), 0 1px 2px rgba(0,0,0,.85); }
 .subtitle:empty { display:none; }
 .progress-track { display:none; position:absolute; left:0; right:0; bottom:0; height:3px; background:rgba(255,255,255,.09); }
 .progress-fill { width:0; height:100%; background:var(--accent); }
@@ -56,12 +56,12 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
 .editor-toggle {
   position:absolute; top:8px; right:8px; width:28px; height:28px; display:grid; place-items:center;
   border:1px solid rgba(255,255,255,.14); border-radius:8px; color:#ddd; background:rgba(0,0,0,.22);
-  opacity:.16; cursor:pointer; font-size:15px; z-index:5;
+  opacity:0; cursor:pointer; font-size:15px; z-index:5; transition:opacity .15s ease;
 }
-.editor-toggle:hover, .editor-toggle:focus { opacity:1; }
+.rotator:hover .editor-toggle, .editor-toggle:focus, .editor-toggle:focus-visible { opacity:1; }
 .editor {
-  position:fixed; inset:12px; z-index:20; display:none; overflow:auto;
-  padding:20px; border:1px solid #393246; border-radius:14px;
+  position:fixed; inset:4px; z-index:20; display:none; overflow:auto;
+  padding:12px; border:1px solid #393246; border-radius:14px;
   background:rgba(17,15,24,.98); color:#f5f3fa; box-shadow:0 20px 70px rgba(0,0,0,.55);
 }
 .editor.open { display:block; }
@@ -155,6 +155,9 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
     <div class="field"><label for="backgroundColor">Цвет фона</label><input id="backgroundColor" type="color"></div>
     <div class="field"><label for="backgroundOpacity">Прозрачность фона: <span id="backgroundOpacityValue">65%</span></label><input id="backgroundOpacity" type="range" min="0" max="100" step="1"></div>
     <div class="field"><label for="motion">Длительность перехода (мс)</label><input id="motion" type="number" min="100" max="3000" step="50"></div>
+    <div class="field"><label for="textAlign">Выравнивание текста</label><select id="textAlign"><option value="left">Слева</option><option value="center">По центру</option><option value="right">Справа</option></select></div>
+    <div class="field"><label>Длинные заголовки</label><label class="check-row"><input id="autoFit" type="checkbox" checked> Автоматически уменьшать размер</label></div>
+    <div class="field"><label>Порядок надписей</label><label class="check-row"><input id="randomOrder" type="checkbox"> Случайный порядок</label></div>
   </div>
 
   <section class="typography">
@@ -216,6 +219,7 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
     textColor: "#f5e8d0",
     mutedColor: "#e6d6b9",
     panelColor: "transparent",
+    textAlign: "left", autoFit: true, randomOrder: false,
     backgroundEnabled: false,
     backgroundColor: "#111018",
     backgroundOpacity: 65,
@@ -229,9 +233,9 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
     subtitleWeight: 400,
     letterSpacing: 1.2,
     items: [
-      { title: "Заказ чампика — 300 ₽.", subtitle: "· tg: grtsh ·", enabled: true },
-      { title: "Заказ чемпионата", subtitle: "Подробности и условия участия", enabled: true },
-      { title: "Поддержать стрим", subtitle: "Спасибо за вашу поддержку!", enabled: true }
+      { title: "Добро пожаловать на стрим", subtitle: "Приятного просмотра!", enabled: true, durationSeconds: 6 },
+      { title: "Следите за обновлениями", subtitle: "Новости и важные объявления", enabled: true, durationSeconds: 6 },
+      { title: "Спасибо, что вы здесь", subtitle: "Ваша поддержка очень важна", enabled: true, durationSeconds: 6 }
     ]
   };
 
@@ -248,6 +252,7 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
   let intervalTimer = null;
   let transitionTimer = null;
   let transitioning = false;
+  let sourceVisible = true;
   let uploadedFonts = [];
   const FONT_DB = "obs-text-rotator-fonts";
   const FONT_STORE = "fonts";
@@ -311,13 +316,9 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
     if (!["slide", "fade", "zoom", "none"].includes(merged.animation)) merged.animation = "slide";
     if (!["horizontal", "vertical"].includes(merged.direction)) merged.direction = "horizontal";
     if (!Array.isArray(merged.items)) merged.items = base.items;
-    merged.items = merged.items
-      .filter(item => item && typeof item === "object")
-      .map(item => ({
-        title: String(item.title ?? ""),
-        subtitle: String(item.subtitle ?? ""),
-        enabled: item.enabled !== false
-      }));
+    merged.textAlign = ["left","center","right"].includes(merged.textAlign) ? merged.textAlign : "left";
+    merged.autoFit = merged.autoFit !== false; merged.randomOrder = Boolean(merged.randomOrder);
+    merged.items = merged.items.filter(item => item && typeof item === "object").map(item => ({title:String(item.title??""),subtitle:String(item.subtitle??""),enabled:item.enabled!==false,durationSeconds:clampNumber(item.durationSeconds,merged.intervalSeconds,1,3600)}));
     return merged;
   }
 
@@ -327,7 +328,9 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
   }
 
   function enabledItems() {
-    return config.items.filter(item => item.enabled && item.title.trim());
+    const items = config.items.filter(item => item.enabled && item.title.trim()).map(item => ({...item}));
+    if (config.randomOrder) for (let i=items.length-1;i>0;i--) { const j=Math.floor(Math.random()*(i+1)); [items[i],items[j]]=[items[j],items[i]]; }
+    return items;
   }
 
   function setTheme() {
@@ -348,6 +351,7 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
     root.style.setProperty("--title-weight", String(clampNumber(config.titleWeight,750,100,900)));
     root.style.setProperty("--subtitle-weight", String(clampNumber(config.subtitleWeight,400,100,900)));
     root.style.setProperty("--title-spacing", `${clampNumber(config.letterSpacing,-0.8,-3,15)}px`);
+    ui.rotator.style.textAlign = config.textAlign || "left";
     ui.eyebrow.textContent = config.eyebrow || "";
     ui.eyebrow.hidden = !config.eyebrow;
   }
@@ -355,19 +359,26 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
   function renderCurrent() {
     if (!activeItems.length) {
       ui.headline.textContent = "Добавьте надписи в настройках";
-      ui.subtitle.textContent = "";
+      ui.subtitle.textContent = ""; ui.subtitle.hidden = true;
       return;
     }
     const item = activeItems[current % activeItems.length];
     ui.headline.textContent = item.title;
     ui.subtitle.textContent = item.subtitle;
     ui.subtitle.hidden = !item.subtitle;
+    fitHeadline();
+  }
+  function fitHeadline() {
+    ui.headline.style.fontSize = "";
+    if (!config.autoFit) return;
+    const max = clampNumber(config.titleSize,34,10,120), available = Math.max(80,ui.rotator.clientWidth-24);
+    let size=max; while(size>10 && ui.headline.scrollWidth>available){size--;ui.headline.style.fontSize=`${size}px`;}
   }
 
   function restartProgress() {
     ui.progress.classList.remove("running");
     void ui.progress.offsetWidth;
-    if (activeItems.length > 1) ui.progress.classList.add("running");
+    if (activeItems.length > 1 && sourceVisible) ui.progress.classList.add("running");
   }
 
   function animationClasses() {
@@ -381,49 +392,40 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
   }
 
   function nextSlide() {
-    if (activeItems.length <= 1 || transitioning) return;
+    if (activeItems.length <= 1 || transitioning || !sourceVisible) return;
     if (config.animation === "none") {
-      current = (current + 1) % activeItems.length;
-      renderCurrent();
-      restartProgress();
-      return;
+      current = (current + 1) % activeItems.length; renderCurrent(); restartProgress(); scheduleNext(); return;
     }
-
-    const classes = animationClasses();
-    if (!classes) return;
+    const classes = animationClasses(); if (!classes) return;
     transitioning = true;
-    const [outClass, inClass] = classes;
-    ui.copy.classList.remove("enter-right", "exit-left", "enter-left", "exit-right",
-      "fade-in", "fade-out", "zoom-in", "zoom-out", "enter-down", "exit-up");
-    void ui.copy.offsetWidth;
-    ui.copy.classList.add(outClass);
-
-    window.setTimeout(() => {
-      current = (current + 1) % activeItems.length;
-      renderCurrent();
-      ui.copy.classList.remove(outClass);
-      void ui.copy.offsetWidth;
-      ui.copy.classList.add(inClass);
+    const [outClass,inClass] = classes;
+    ui.copy.classList.remove("enter-right","exit-left","enter-left","exit-right","fade-in","fade-out","zoom-in","zoom-out","enter-down","exit-up");
+    void ui.copy.offsetWidth; ui.copy.classList.add(outClass);
+    transitionTimer = setTimeout(() => {
+      if (!sourceVisible) return;
+      current=(current+1)%activeItems.length; renderCurrent();
+      ui.copy.classList.remove(outClass); void ui.copy.offsetWidth; ui.copy.classList.add(inClass);
       restartProgress();
-      window.setTimeout(() => {
-        ui.copy.classList.remove(inClass);
-        transitioning = false;
-      }, config.motionDurationMs);
-    }, config.motionDurationMs);
+      transitionTimer=setTimeout(()=>{
+        ui.copy.classList.remove(inClass); transitioning=false; transitionTimer=null; scheduleNext();
+      },config.motionDurationMs);
+    },config.motionDurationMs);
+  }
+
+  function scheduleNext() {
+    if (intervalTimer) clearTimeout(intervalTimer);
+    if (activeItems.length<=1 || !sourceVisible) return;
+    const delay=clampNumber(activeItems[current]?.durationSeconds,config.intervalSeconds,1,3600)*1000;
+    intervalTimer=setTimeout(nextSlide,Math.max(delay,config.motionDurationMs*2));
   }
 
   function restartRotation() {
-    if (intervalTimer) clearInterval(intervalTimer);
+    if (intervalTimer) clearTimeout(intervalTimer);
     if (transitionTimer) clearTimeout(transitionTimer);
-    activeItems = enabledItems();
-    current = 0;
-    transitioning = false;
-    setTheme();
-    renderCurrent();
-    restartProgress();
-    if (activeItems.length > 1) {
-      intervalTimer = setInterval(nextSlide, config.intervalSeconds * 1000);
-    }
+    intervalTimer=transitionTimer=null;
+    ui.copy.classList.remove("exit-left","enter-right","exit-up","enter-down","fade-out","fade-in","zoom-out","zoom-in");
+    activeItems=enabledItems(); current=0; transitioning=false;
+    setTheme(); renderCurrent(); restartProgress(); scheduleNext();
   }
 
   function saveSettings() {
@@ -460,6 +462,7 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
     $("separateSubtitleFont").checked = config.separateSubtitleFont;
     $("subtitleFont").disabled = !config.separateSubtitleFont;
     $("motion").value = config.motionDurationMs;
+    $("textAlign").value = config.textAlign; $("autoFit").checked = config.autoFit; $("randomOrder").checked = config.randomOrder;
     $("titleSize").value = config.titleSize ?? 34;
     $("subtitleSize").value = config.subtitleSize ?? 16;
     $("titleWeight").value = String(config.titleWeight ?? 750);
@@ -508,7 +511,9 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
         renderItemEditor();
       });
 
-      row.append(title, subtitle, enabled, up, down, remove);
+      const duration=document.createElement("input"); duration.type="number"; duration.min="1"; duration.max="3600"; duration.value=item.durationSeconds??config.intervalSeconds; duration.title="Длительность показа (сек.)";
+      duration.addEventListener("input",()=>{item.durationSeconds=clampNumber(duration.value,config.intervalSeconds,1,3600);});
+      row.append(title, subtitle, duration, enabled, up, down, remove);
       ui.items.append(row);
     });
   }
@@ -602,6 +607,7 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
     config.backgroundOpacity = clampNumber($("backgroundOpacity").value, 65, 0, 100);
     config.separateSubtitleFont = $("separateSubtitleFont").checked;
     config.motionDurationMs = clampNumber($("motion").value, 520, 100, 3000);
+    config.textAlign=$("textAlign").value; config.autoFit=$("autoFit").checked; config.randomOrder=$("randomOrder").checked;
     config.titleFont = $("titleFont").value;
     config.subtitleFont = $("subtitleFont").value;
     config.titleSize = clampNumber($("titleSize").value, 34, 10, 120);
@@ -718,10 +724,16 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
     saveSettings();
   });
   document.addEventListener("keydown", event => {
-    if (event.key.toLowerCase() === "e" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) {
+    if (event.code === "KeyE" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) {
       ui.editor.classList.contains("open") ? closeEditor() : openEditor();
     }
     if (event.key === "Escape") closeEditor();
+  });
+
+  document.addEventListener("obsSourceVisibleChanged", event => {
+    sourceVisible=Boolean(event.detail?.visible ?? event.detail?.isVisible ?? true);
+    if (!sourceVisible) { if(intervalTimer)clearTimeout(intervalTimer); if(transitionTimer)clearTimeout(transitionTimer); intervalTimer=transitionTimer=null; transitioning=false; ui.copy.classList.remove("exit-left","enter-right","exit-up","enter-down","fade-out","fade-in","zoom-out","zoom-in"); ui.progress.classList.remove("running"); }
+    else restartRotation();
   });
 
   // Vertical slide keyframes are included separately to keep direction configurable.
