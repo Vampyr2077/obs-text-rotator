@@ -85,6 +85,17 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
   background:#211d2a; outline:none;
 }
 .field input:focus, .field select:focus, .item input:focus { border-color:#a78bfa; }
+.custom-select { position:relative; width:100%; }
+.custom-select-native { position:absolute!important; width:1px!important; height:1px!important; opacity:0!important; pointer-events:none!important; }
+.custom-select-trigger { width:100%; display:flex; align-items:center; justify-content:space-between; gap:12px; text-align:left; min-height:38px; }
+.custom-select-trigger::after { content:"▾"; color:#cbb9ed; }
+.custom-select-menu { position:absolute; z-index:60; left:0; right:0; top:calc(100% + 4px); display:none; max-height:220px; overflow:auto; padding:4px; border:1px solid #514665; border-radius:9px; background:#211d2a; box-shadow:0 12px 30px rgba(0,0,0,.45); }
+.custom-select.open .custom-select-menu { display:block; }
+.custom-select-option { display:block; width:100%; border:0!important; border-radius:6px!important; text-align:left; background:transparent!important; padding:9px 10px!important; }
+.custom-select-option:hover, .custom-select-option[aria-selected="true"] { background:#3a304b!important; }
+.field input[type="range"] { padding:0; accent-color:#a78bfa; }
+.field input[type="checkbox"] { width:18px; height:18px; accent-color:#a78bfa; }
+.field .check-row { display:flex; align-items:center; gap:9px; min-height:38px; color:#ddd5e8; font-size:13px; }
 .items-title { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:18px 0 10px; }
 .items-title strong { font-size:14px; }
 .items { display:flex; flex-direction:column; gap:9px; }
@@ -140,7 +151,9 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
     <div class="field"><label for="accent">Акцентный цвет</label><input id="accent" type="color"></div>
     <div class="field"><label for="textColor">Цвет заголовка</label><input id="textColor" type="color"></div>
     <div class="field"><label for="mutedColor">Цвет подзаголовка</label><input id="mutedColor" type="color"></div>
-    <div class="field"><label for="panelColor">Фон карточки (CSS color)</label><input id="panelColor" type="text" placeholder="rgba(18,16,27,.88)"></div>
+    <div class="field"><label for="backgroundEnabled">Фон под текстом</label><select id="backgroundEnabled"><option value="false">Выключен</option><option value="true">Включён</option></select></div>
+    <div class="field"><label for="backgroundColor">Цвет фона</label><input id="backgroundColor" type="color"></div>
+    <div class="field"><label for="backgroundOpacity">Прозрачность фона: <span id="backgroundOpacityValue">65%</span></label><input id="backgroundOpacity" type="range" min="0" max="100" step="1"></div>
     <div class="field"><label for="motion">Длительность перехода (мс)</label><input id="motion" type="number" min="100" max="3000" step="50"></div>
   </div>
 
@@ -148,7 +161,11 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
     <h3>Типографика</h3>
     <div class="editor-grid">
       <div class="field"><label for="titleFont">Шрифт заголовка</label><select id="titleFont"><option value="">Системный шрифт</option></select></div>
-      <div class="field"><label for="subtitleFont">Шрифт подзаголовка</label><select id="subtitleFont"><option value="">Системный шрифт</option></select></div>
+      <div class="field">
+        <label>Отдельный шрифт для подзаголовка</label>
+        <label class="check-row"><input id="separateSubtitleFont" type="checkbox"> Использовать собственный шрифт</label>
+        <select id="subtitleFont"><option value="">Как у заголовка</option></select>
+      </div>
       <div class="field"><label for="titleSize">Размер заголовка (px)</label><input id="titleSize" type="number" min="10" max="120"></div>
       <div class="field"><label for="subtitleSize">Размер подзаголовка (px)</label><input id="subtitleSize" type="number" min="8" max="72"></div>
       <div class="field"><label for="titleWeight">Жирность заголовка</label><select id="titleWeight"><option value="400">400</option><option value="500">500</option><option value="600">600</option><option value="700">700</option><option value="800">800</option><option value="900">900</option></select></div>
@@ -199,6 +216,10 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
     textColor: "#f5e8d0",
     mutedColor: "#e6d6b9",
     panelColor: "transparent",
+    backgroundEnabled: false,
+    backgroundColor: "#111018",
+    backgroundOpacity: 65,
+    separateSubtitleFont: false,
     motionDurationMs: 520,
     titleFont: "",
     subtitleFont: "",
@@ -283,6 +304,10 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
     const merged = { ...base, ...value };
     merged.intervalSeconds = clampNumber(merged.intervalSeconds, 6, 1, 3600);
     merged.motionDurationMs = clampNumber(merged.motionDurationMs, 520, 100, 3000);
+    merged.backgroundEnabled = Boolean(merged.backgroundEnabled ?? false);
+    merged.backgroundColor = /^#[0-9a-f]{6}$/i.test(merged.backgroundColor || "") ? merged.backgroundColor : "#111018";
+    merged.backgroundOpacity = clampNumber(merged.backgroundOpacity, 65, 0, 100);
+    merged.separateSubtitleFont = Boolean(merged.separateSubtitleFont ?? Boolean(merged.subtitleFont));
     if (!["slide", "fade", "zoom", "none"].includes(merged.animation)) merged.animation = "slide";
     if (!["horizontal", "vertical"].includes(merged.direction)) merged.direction = "horizontal";
     if (!Array.isArray(merged.items)) merged.items = base.items;
@@ -310,11 +335,14 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
     root.style.setProperty("--accent", config.accentColor || DEFAULTS.accentColor);
     root.style.setProperty("--text", config.textColor || DEFAULTS.textColor);
     root.style.setProperty("--muted", config.mutedColor || DEFAULTS.mutedColor);
-    root.style.setProperty("--panel", config.panelColor || DEFAULTS.panelColor);
+    const bgHex = config.backgroundColor || "#111018";
+    const bg = bgHex.match(/[0-9a-f]{2}/gi).map(v => parseInt(v, 16));
+    const alpha = config.backgroundEnabled ? clampNumber(config.backgroundOpacity, 65, 0, 100) / 100 : 0;
+    root.style.setProperty("--panel", `rgba(${bg[0]},${bg[1]},${bg[2]},${alpha})`);
     root.style.setProperty("--interval", `${config.intervalSeconds * 1000}ms`);
     root.style.setProperty("--motion", `${config.motionDurationMs}ms`);
     root.style.setProperty("--title-font", config.titleFont ? `"${config.titleFont}"` : "var(--font)");
-    root.style.setProperty("--subtitle-font", config.subtitleFont ? `"${config.subtitleFont}"` : "var(--font)");
+    root.style.setProperty("--subtitle-font", config.separateSubtitleFont && config.subtitleFont ? `"${config.subtitleFont}"` : (config.titleFont ? `"${config.titleFont}"` : "var(--font)"));
     root.style.setProperty("--title-size", `${clampNumber(config.titleSize,34,10,120)}px`);
     root.style.setProperty("--subtitle-size", `${clampNumber(config.subtitleSize,16,8,72)}px`);
     root.style.setProperty("--title-weight", String(clampNumber(config.titleWeight,750,100,900)));
@@ -425,7 +453,12 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
     $("accent").value = config.accentColor;
     $("textColor").value = config.textColor;
     $("mutedColor").value = config.mutedColor;
-    $("panelColor").value = config.panelColor;
+    $("backgroundEnabled").value = String(config.backgroundEnabled);
+    $("backgroundColor").value = config.backgroundColor;
+    $("backgroundOpacity").value = config.backgroundOpacity;
+    $("backgroundOpacityValue").textContent = `${config.backgroundOpacity}%`;
+    $("separateSubtitleFont").checked = config.separateSubtitleFont;
+    $("subtitleFont").disabled = !config.separateSubtitleFont;
     $("motion").value = config.motionDurationMs;
     $("titleSize").value = config.titleSize ?? 34;
     $("subtitleSize").value = config.subtitleSize ?? 16;
@@ -434,6 +467,7 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
     $("letterSpacing").value = config.letterSpacing ?? -0.8;
     renderFontControls();
     renderItemEditor();
+    refreshAllCustomSelects();
   }
 
   function renderItemEditor() {
@@ -490,10 +524,11 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
     ["titleFont", "subtitleFont"].forEach(id => {
       const select = $(id);
       const selected = id === "titleFont" ? config.titleFont : config.subtitleFont;
-      select.replaceChildren(new Option("Системный шрифт", ""));
+      select.replaceChildren(new Option(id === "subtitleFont" ? "Как у заголовка" : "Системный шрифт", ""));
       uploadedFonts.forEach(font => select.add(new Option(font.name, font.family)));
       select.value = uploadedFonts.some(font => font.family === selected) ? selected : "";
     });
+    refreshAllCustomSelects();
     const list = $("fontList");
     list.replaceChildren();
     if (!uploadedFonts.length) {
@@ -544,6 +579,7 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
       config.titleFont = family;
       renderFontControls();
       $("titleFont").value = family;
+      refreshAllCustomSelects();
       setTheme();
       $("fontFile").value = "";
       setStatus("Шрифт загружен и выбран для заголовка. Нажмите «Сохранить настройки».");
@@ -561,7 +597,10 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
     config.accentColor = $("accent").value;
     config.textColor = $("textColor").value;
     config.mutedColor = $("mutedColor").value;
-    config.panelColor = $("panelColor").value.trim() || "rgba(0,0,0,0)";
+    config.backgroundEnabled = $("backgroundEnabled").value === "true";
+    config.backgroundColor = $("backgroundColor").value;
+    config.backgroundOpacity = clampNumber($("backgroundOpacity").value, 65, 0, 100);
+    config.separateSubtitleFont = $("separateSubtitleFont").checked;
     config.motionDurationMs = clampNumber($("motion").value, 520, 100, 3000);
     config.titleFont = $("titleFont").value;
     config.subtitleFont = $("subtitleFont").value;
@@ -594,6 +633,72 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
       setStatus("Не удалось импортировать JSON: проверьте формат файла.");
     }
   }
+
+
+  // Custom in-page dropdowns avoid native CEF select popups in OBS Browser Source.
+  function enhanceSelect(select) {
+    if (select.dataset.customized === "true") {
+      const wrapper = select.closest(".custom-select");
+      if (wrapper) refreshCustomSelect(select);
+      return;
+    }
+    select.dataset.customized = "true";
+    const wrapper = document.createElement("div");
+    wrapper.className = "custom-select";
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "custom-select-trigger";
+    const menu = document.createElement("div");
+    menu.className = "custom-select-menu";
+    wrapper.append(trigger, menu);
+    select.classList.add("custom-select-native");
+    select.parentNode.insertBefore(wrapper, select);
+    wrapper.append(select);
+    trigger.addEventListener("click", () => {
+      document.querySelectorAll(".custom-select.open").forEach(node => { if (node !== wrapper) node.classList.remove("open"); });
+      wrapper.classList.toggle("open");
+    });
+    select.addEventListener("change", () => { refreshCustomSelect(select); });
+    refreshCustomSelect(select);
+  }
+  function refreshCustomSelect(select) {
+    const wrapper = select.closest(".custom-select");
+    if (!wrapper) return;
+    const trigger = wrapper.querySelector(".custom-select-trigger");
+    const menu = wrapper.querySelector(".custom-select-menu");
+    trigger.textContent = select.selectedOptions[0]?.textContent || "Выбрать";
+    menu.replaceChildren();
+    [...select.options].forEach(option => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "custom-select-option";
+      button.textContent = option.textContent;
+      button.setAttribute("aria-selected", String(option.value === select.value));
+      button.disabled = option.disabled;
+      button.addEventListener("click", () => {
+        select.value = option.value;
+        select.dispatchEvent(new Event("change", { bubbles:true }));
+        wrapper.classList.remove("open");
+      });
+      menu.append(button);
+    });
+    trigger.disabled = select.disabled;
+    wrapper.style.opacity = select.disabled ? ".45" : "1";
+  }
+  function refreshAllCustomSelects() {
+    document.querySelectorAll(".editor select").forEach(enhanceSelect);
+  }
+  document.addEventListener("click", event => {
+    if (!event.target.closest(".custom-select")) document.querySelectorAll(".custom-select.open").forEach(node => node.classList.remove("open"));
+  });
+  $("backgroundOpacity").addEventListener("input", () => {
+    $("backgroundOpacityValue").textContent = `${$("backgroundOpacity").value}%`;
+  });
+  $("backgroundEnabled").addEventListener("change", () => refreshAllCustomSelects());
+  $("separateSubtitleFont").addEventListener("change", () => {
+    $("subtitleFont").disabled = !$("separateSubtitleFont").checked;
+    refreshAllCustomSelects();
+  });
 
   $("editorToggle").addEventListener("click", openEditor);
   $("closeEditor").addEventListener("click", closeEditor);
