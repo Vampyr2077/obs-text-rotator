@@ -192,20 +192,21 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
 
   <div class="editor-footer">
     <button class="primary" id="save">Сохранить настройки</button>
-    <button id="export">Экспорт JSON</button>
+    <button id="export">Экспорт config.js</button>
     <button id="import">Импорт JSON</button>
     <button class="danger" id="reset">Сбросить настройки</button>
-    <input id="importFile" type="file" accept="application/json,.json" hidden>
+    <input id="importFile" type="file" accept="application/json,.json,.js" hidden>
   </div>
   <div class="status" id="status"></div>
   <div class="help">
     Чтобы открыть редактор в OBS: нажмите правой кнопкой по Browser Source → «Взаимодействовать»,
     затем нажмите ⚙ в углу виджета. Клавиша E также открывает/закрывает редактор, когда страница
     получает фокус. Редактор не попадает в эфир, пока он закрыт. После сохранения виджет сразу
-    применяет настройки. Кнопка «Экспорт JSON» сохраняет резервную копию настроек в файл.
+    применяет настройки. Кнопка «Экспорт config.js» сохраняет конфигурацию в отдельный файл рядом с index.html.
   </div>
 </section>
 
+<script src="config.js" onerror="void 0"></script>
 <script>
 (() => {
   "use strict";
@@ -306,10 +307,13 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
       console.warn("Не удалось прочитать параметр ?config=:", error);
     }
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) return normalize(JSON.parse(saved));
+      let local = null;
+      try { local = JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch {}
+      const file = window.ROTATOR_CONFIG && typeof window.ROTATOR_CONFIG === "object" ? window.ROTATOR_CONFIG : null;
+      const newest = [local, file].filter(Boolean).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0];
+      if (newest) return normalize(newest);
     } catch (error) {
-      console.warn("Не удалось прочитать сохранённые настройки:", error);
+      console.warn("Не удалось загрузить config.js или локальные настройки:", error);
     }
     return cloneDefaults();
   }
@@ -463,6 +467,7 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
 
   function saveSettings() {
     try {
+      config.savedAt = Date.now();
       localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
       restartRotation();
       setStatus("Настройки сохранены и применены.");
@@ -652,24 +657,26 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
 
   function exportSettings() {
     readEditorFields();
-    const blob = new Blob([JSON.stringify(config, null, 2)], { type: "application/json" });
+    config.savedAt = Date.now();
+    const blob = new Blob(["window.ROTATOR_CONFIG = " + JSON.stringify(config, null, 2) + ";\n"], { type: "text/javascript" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.href = url; link.download = "obs-text-rotator-config.json";
+    link.href = url; link.download = "config.js";
     link.click();
     URL.revokeObjectURL(url);
-    setStatus("Экспорт конфигурации запущен.");
+    setStatus("Экспорт config.js запущен.");
   }
 
   async function importSettings(file) {
     if (!file) return;
     try {
-      const parsed = JSON.parse(await file.text());
+      const text = (await file.text()).replace(/^\\s*window\\.ROTATOR_CONFIG\\s*=\\s*/, "").replace(/;\\s*$/, "");
+      const parsed = JSON.parse(text);
       config = normalize(parsed);
       populateEditor();
       saveSettings();
     } catch (error) {
-      setStatus("Не удалось импортировать JSON: проверьте формат файла.");
+      setStatus("Не удалось импортировать конфигурацию: проверьте формат JSON или config.js.");
     }
   }
 
