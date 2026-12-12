@@ -1,1 +1,638 @@
-PLACEHOLDER
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OBS Text Rotator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poiret+One&display=swap" rel="stylesheet">
+<style>
+:root {
+  --accent: #d8b982;
+  --text: #f5e8d0;
+  --muted: #e6d6b9;
+  --panel: transparent;
+  --interval: 6000ms;
+  --motion: 520ms;
+  --font: "Poiret One", "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { width:100%; height:100%; margin:0; overflow:hidden; background:transparent; font-family:var(--font); color:var(--text); }
+.stage { width:100%; height:100%; display:flex; align-items:center; justify-content:center; padding:8px; }
+.rotator {
+  position:relative; width:min(100%,900px); min-height:0; padding:4px 8px 8px;
+  overflow:hidden; border:0; border-radius:0; background:var(--panel); box-shadow:none;
+  backdrop-filter:none; -webkit-backdrop-filter:none; text-align:left;
+}
+.eyebrow { margin-bottom:5px; color:var(--accent); font-size:12px; line-height:1.2; font-weight:400; letter-spacing:.12em; text-transform:none; }
+.eyebrow:empty { display:none; }
+.copy { will-change:transform,opacity; }
+.headline { font-size:var(--title-size,clamp(24px,3.1vw,36px)); line-height:1.12; font-weight:400; letter-spacing:var(--title-spacing,.035em); font-family:var(--title-font,var(--font)); overflow-wrap:anywhere; color:var(--text); text-shadow:0 0 5px rgba(235,202,145,.28), 0 1px 2px rgba(0,0,0,.8); }
+.subtitle { display:table; margin-top:5px; padding-bottom:2px; color:var(--muted); font-size:var(--subtitle-size,clamp(17px,1.9vw,22px)); font-weight:400; font-family:var(--subtitle-font,var(--font)); line-height:1.25; letter-spacing:.025em; overflow-wrap:anywhere; border-bottom:1px solid rgba(230,214,185,.55); text-shadow:0 0 5px rgba(235,202,145,.22), 0 1px 2px rgba(0,0,0,.85); }
+.subtitle:empty { display:none; }
+.progress-track { display:none; position:absolute; left:0; right:0; bottom:0; height:3px; background:rgba(255,255,255,.09); }
+.progress-fill { width:0; height:100%; background:var(--accent); }
+.progress-fill.running { animation:progress var(--interval) linear forwards; }
+@keyframes progress { from{width:0} to{width:100%} }
+.copy.exit-left { animation:exit-left var(--motion) cubic-bezier(.65,0,.35,1) both; }
+.copy.enter-right { animation:enter-right var(--motion) cubic-bezier(.2,.75,.25,1) both; }
+.copy.exit-right { animation:exit-right var(--motion) cubic-bezier(.65,0,.35,1) both; }
+.copy.enter-left { animation:enter-left var(--motion) cubic-bezier(.2,.75,.25,1) both; }
+.copy.fade-out { animation:fade-out var(--motion) ease both; }
+.copy.fade-in { animation:fade-in var(--motion) ease both; }
+.copy.zoom-out { animation:zoom-out var(--motion) ease both; }
+.copy.zoom-in { animation:zoom-in var(--motion) ease both; }
+@keyframes exit-left { to{opacity:0;transform:translateX(-42px);filter:blur(3px)} }
+@keyframes enter-right { from{opacity:0;transform:translateX(42px);filter:blur(3px)} to{opacity:1;transform:none;filter:blur(0)} }
+@keyframes exit-right { to{opacity:0;transform:translateX(42px);filter:blur(3px)} }
+@keyframes enter-left { from{opacity:0;transform:translateX(-42px);filter:blur(3px)} to{opacity:1;transform:none;filter:blur(0)} }
+@keyframes fade-out { to{opacity:0} }
+@keyframes fade-in { from{opacity:0} to{opacity:1} }
+@keyframes zoom-out { to{opacity:0;transform:scale(.94);filter:blur(2px)} }
+@keyframes zoom-in { from{opacity:0;transform:scale(1.04);filter:blur(2px)} to{opacity:1;transform:scale(1);filter:blur(0)} }
+
+/* The editor is intentionally hidden from the stream until opened in OBS Interact. */
+.editor-toggle {
+  position:absolute; top:8px; right:8px; width:28px; height:28px; display:grid; place-items:center;
+  border:1px solid rgba(255,255,255,.14); border-radius:8px; color:#ddd; background:rgba(0,0,0,.22);
+  opacity:.16; cursor:pointer; font-size:15px; z-index:5;
+}
+.editor-toggle:hover, .editor-toggle:focus { opacity:1; }
+.editor {
+  position:fixed; inset:12px; z-index:20; display:none; overflow:auto;
+  padding:20px; border:1px solid #393246; border-radius:14px;
+  background:rgba(17,15,24,.98); color:#f5f3fa; box-shadow:0 20px 70px rgba(0,0,0,.55);
+}
+.editor.open { display:block; }
+.editor-header { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:16px; }
+.editor h2 { margin:0; font-size:20px; }
+.editor p { margin:5px 0 0; color:#aaa2b8; font-size:13px; }
+.editor button, .editor input, .editor select, .editor textarea {
+  font:inherit; color:inherit;
+}
+.editor button {
+  border:1px solid #514665; border-radius:8px; padding:8px 12px; background:#292334; cursor:pointer;
+}
+.editor button.primary { background:#7654c8; border-color:#8d6be0; }
+.editor button.danger { color:#ffb5b5; }
+.editor button:disabled { opacity:.4; cursor:not-allowed; }
+.editor-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-bottom:16px; }
+.field { display:flex; flex-direction:column; gap:6px; min-width:0; }
+.field label { color:#bdb5ca; font-size:12px; }
+.field input, .field select, .item input {
+  width:100%; min-width:0; border:1px solid #453c52; border-radius:8px; padding:9px 10px;
+  background:#211d2a; outline:none;
+}
+.field input:focus, .field select:focus, .item input:focus { border-color:#a78bfa; }
+.items-title { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:18px 0 10px; }
+.items-title strong { font-size:14px; }
+.items { display:flex; flex-direction:column; gap:9px; }
+.item { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto auto; gap:8px; align-items:center; padding:10px; border:1px solid #393246; border-radius:10px; background:#211d2a; }
+.item input { background:#17141e; }
+.item .enabled { width:18px; height:18px; accent-color:#a78bfa; }
+.item .small { padding:7px 9px; }
+.editor-footer { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }
+.status { min-height:18px; margin-top:10px; color:#b9a7ec; font-size:12px; }
+.help { margin-top:14px; color:#9991a7; font-size:12px; line-height:1.5; }
+.typography{margin:16px 0;padding:14px;border:1px solid #393246;border-radius:10px;background:#211d2a}
+.typography h3{margin:0 0 10px;font-size:14px}
+.font-upload-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.font-list{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.font-entry{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid #453c52;border-radius:8px;background:#17141e}
+.font-entry span{min-width:0;overflow-wrap:anywhere;font-size:12px;color:#d9d2e5}
+.font-note{margin-top:8px;color:#9991a7;font-size:12px;line-height:1.45}
+@media(max-width:650px) {
+  .editor-grid { grid-template-columns:1fr; }
+  .item { grid-template-columns:1fr 1fr auto; }
+  .item .move { display:none; }
+}
+@media(prefers-reduced-motion:reduce) { .copy { animation-duration:1ms !important; } }
+</style>
+</head>
+<body>
+<main class="stage">
+  <section class="rotator" aria-live="polite">
+    <button class="editor-toggle" id="editorToggle" title="Открыть настройки" aria-label="Открыть настройки">⚙</button>
+    <div class="eyebrow" id="eyebrow">INFORMATION</div>
+    <div class="copy" id="copy">
+      <div class="headline" id="headline">Мой Telegram</div>
+      <div class="subtitle" id="subtitle">@username</div>
+    </div>
+    <div class="progress-track"><div class="progress-fill" id="progress"></div></div>
+  </section>
+</main>
+
+<section class="editor" id="editor" aria-label="Настройки Text Rotator">
+  <div class="editor-header">
+    <div>
+      <h2>OBS Text Rotator — настройки</h2>
+      <p>Редактор встроен в этот HTML-файл. Изменения сохраняются в локальном хранилище OBS.</p>
+    </div>
+    <button id="closeEditor" title="Закрыть настройки">✕</button>
+  </div>
+
+  <div class="editor-grid">
+    <div class="field"><label for="interval">Интервал показа (секунд)</label><input id="interval" type="number" min="1" max="3600" step="1"></div>
+    <div class="field"><label for="animation">Анимация перехода</label><select id="animation"><option value="slide">Slide — слайд</option><option value="fade">Fade — затухание</option><option value="zoom">Zoom — масштабирование</option><option value="none">None — без анимации</option></select></div>
+    <div class="field"><label for="direction">Направление слайда</label><select id="direction"><option value="horizontal">Горизонтальное</option><option value="vertical">Вертикальное</option></select></div>
+    <div class="field"><label for="eyebrowInput">Маленькая верхняя подпись (необязательно)</label><input id="eyebrowInput" type="text" placeholder="Оставьте пустым"></div>
+    <div class="field"><label for="accent">Акцентный цвет</label><input id="accent" type="color"></div>
+    <div class="field"><label for="textColor">Цвет заголовка</label><input id="textColor" type="color"></div>
+    <div class="field"><label for="mutedColor">Цвет подзаголовка</label><input id="mutedColor" type="color"></div>
+    <div class="field"><label for="panelColor">Фон карточки (CSS color)</label><input id="panelColor" type="text" placeholder="rgba(18,16,27,.88)"></div>
+    <div class="field"><label for="motion">Длительность перехода (мс)</label><input id="motion" type="number" min="100" max="3000" step="50"></div>
+  </div>
+
+  <section class="typography">
+    <h3>Типографика</h3>
+    <div class="editor-grid">
+      <div class="field"><label for="titleFont">Шрифт заголовка</label><select id="titleFont"><option value="">Системный шрифт</option></select></div>
+      <div class="field"><label for="subtitleFont">Шрифт подзаголовка</label><select id="subtitleFont"><option value="">Системный шрифт</option></select></div>
+      <div class="field"><label for="titleSize">Размер заголовка (px)</label><input id="titleSize" type="number" min="10" max="120"></div>
+      <div class="field"><label for="subtitleSize">Размер подзаголовка (px)</label><input id="subtitleSize" type="number" min="8" max="72"></div>
+      <div class="field"><label for="titleWeight">Жирность заголовка</label><select id="titleWeight"><option value="400">400</option><option value="500">500</option><option value="600">600</option><option value="700">700</option><option value="800">800</option><option value="900">900</option></select></div>
+      <div class="field"><label for="subtitleWeight">Жирность подзаголовка</label><select id="subtitleWeight"><option value="400">400</option><option value="500">500</option><option value="600">600</option><option value="700">700</option><option value="800">800</option><option value="900">900</option></select></div>
+      <div class="field"><label for="letterSpacing">Межбуквенное расстояние заголовка (px)</label><input id="letterSpacing" type="number" min="-3" max="15" step="0.1"></div>
+    </div>
+    <div class="font-upload-row">
+      <input id="fontFile" type="file" accept=".woff2,.woff,.ttf,.otf">
+      <button class="primary" id="uploadFont">＋ Загрузить шрифт</button>
+    </div>
+    <div class="font-list" id="fontList"></div>
+    <div class="font-note">Форматы: WOFF2, WOFF, TTF, OTF. Файлы хранятся в IndexedDB профиля OBS и остаются после перезапуска. Используйте шрифты с подходящей лицензией.</div>
+  </section>
+
+  <div class="items-title">
+    <strong>Надписи</strong>
+    <button class="primary" id="addItem">＋ Добавить надпись</button>
+  </div>
+  <div class="items" id="items"></div>
+
+  <div class="editor-footer">
+    <button class="primary" id="save">Сохранить настройки</button>
+    <button id="export">Экспорт JSON</button>
+    <button id="import">Импорт JSON</button>
+    <button class="danger" id="reset">Сбросить настройки</button>
+    <input id="importFile" type="file" accept="application/json,.json" hidden>
+  </div>
+  <div class="status" id="status"></div>
+  <div class="help">
+    Чтобы открыть редактор в OBS: нажмите правой кнопкой по Browser Source → «Взаимодействовать»,
+    затем нажмите ⚙ в углу виджета. Клавиша E также открывает/закрывает редактор, когда страница
+    получает фокус. Редактор не попадает в эфир, пока он закрыт. После сохранения виджет сразу
+    применяет настройки. Кнопка «Экспорт JSON» сохраняет резервную копию настроек в файл.
+  </div>
+</section>
+
+<script>
+(() => {
+  "use strict";
+
+  const STORAGE_KEY = "obs-text-rotator-settings-v1";
+  const DEFAULTS = {
+    intervalSeconds: 6,
+    animation: "slide",
+    direction: "horizontal",
+    eyebrow: "",
+    accentColor: "#d8b982",
+    textColor: "#f5e8d0",
+    mutedColor: "#e6d6b9",
+    panelColor: "transparent",
+    motionDurationMs: 520,
+    titleFont: "",
+    subtitleFont: "",
+    titleSize: 34,
+    subtitleSize: 16,
+    titleWeight: 400,
+    subtitleWeight: 400,
+    letterSpacing: 1.2,
+    items: [
+      { title: "Заказ чампика — 300 ₽.", subtitle: "· tg: grtsh ·", enabled: true },
+      { title: "Заказ чемпионата", subtitle: "Подробности и условия участия", enabled: true },
+      { title: "Поддержать стрим", subtitle: "Спасибо за вашу поддержку!", enabled: true }
+    ]
+  };
+
+  const $ = id => document.getElementById(id);
+  const ui = {
+    rotator: document.querySelector(".rotator"), copy: $("copy"),
+    eyebrow: $("eyebrow"), headline: $("headline"), subtitle: $("subtitle"),
+    progress: $("progress"), editor: $("editor"), items: $("items"), status: $("status")
+  };
+
+  let config = loadSettings();
+  let activeItems = [];
+  let current = 0;
+  let intervalTimer = null;
+  let transitionTimer = null;
+  let transitioning = false;
+  let uploadedFonts = [];
+  const FONT_DB = "obs-text-rotator-fonts";
+  const FONT_STORE = "fonts";
+
+  function openFontDB() {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open(FONT_DB, 1);
+      request.onupgradeneeded = () => {
+        if (!request.result.objectStoreNames.contains(FONT_STORE))
+          request.result.createObjectStore(FONT_STORE, { keyPath: "id" });
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+  async function fontDBRequest(mode, action, value) {
+    const db = await openFontDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(FONT_STORE, mode);
+      const store = tx.objectStore(FONT_STORE);
+      const req = action === "getAll" ? store.getAll() :
+                  action === "put" ? store.put(value) : store.delete(value);
+      req.onsuccess = () => { if (action === "getAll") resolve(req.result || []); };
+      tx.oncomplete = () => { db.close(); if (action !== "getAll") resolve(); };
+      tx.onerror = () => { db.close(); reject(tx.error); };
+    });
+  }
+  async function reloadFonts() {
+    uploadedFonts = await fontDBRequest("readonly", "getAll");
+    for (const font of uploadedFonts) {
+      try {
+        const face = new FontFace(font.family, `url(${URL.createObjectURL(font.blob)})`);
+        await face.load();
+        document.fonts.add(face);
+      } catch (err) { console.warn("Font load failed:", font.name, err); }
+    }
+  }
+
+  function cloneDefaults() { return JSON.parse(JSON.stringify(DEFAULTS)); }
+
+  function loadSettings() {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) return normalize(JSON.parse(saved));
+    } catch (error) {
+      console.warn("Не удалось прочитать сохранённые настройки:", error);
+    }
+    return cloneDefaults();
+  }
+
+  function normalize(value) {
+    const base = cloneDefaults();
+    if (!value || typeof value !== "object") return base;
+    const merged = { ...base, ...value };
+    merged.intervalSeconds = clampNumber(merged.intervalSeconds, 6, 1, 3600);
+    merged.motionDurationMs = clampNumber(merged.motionDurationMs, 520, 100, 3000);
+    if (!["slide", "fade", "zoom", "none"].includes(merged.animation)) merged.animation = "slide";
+    if (!["horizontal", "vertical"].includes(merged.direction)) merged.direction = "horizontal";
+    if (!Array.isArray(merged.items)) merged.items = base.items;
+    merged.items = merged.items
+      .filter(item => item && typeof item === "object")
+      .map(item => ({
+        title: String(item.title ?? ""),
+        subtitle: String(item.subtitle ?? ""),
+        enabled: item.enabled !== false
+      }));
+    return merged;
+  }
+
+  function clampNumber(value, fallback, min, max) {
+    const number = Number(value);
+    return Number.isFinite(number) ? Math.min(max, Math.max(min, number)) : fallback;
+  }
+
+  function enabledItems() {
+    return config.items.filter(item => item.enabled && item.title.trim());
+  }
+
+  function setTheme() {
+    const root = document.documentElement;
+    root.style.setProperty("--accent", config.accentColor || DEFAULTS.accentColor);
+    root.style.setProperty("--text", config.textColor || DEFAULTS.textColor);
+    root.style.setProperty("--muted", config.mutedColor || DEFAULTS.mutedColor);
+    root.style.setProperty("--panel", config.panelColor || DEFAULTS.panelColor);
+    root.style.setProperty("--interval", `${config.intervalSeconds * 1000}ms`);
+    root.style.setProperty("--motion", `${config.motionDurationMs}ms`);
+    root.style.setProperty("--title-font", config.titleFont ? `"${config.titleFont}"` : "var(--font)");
+    root.style.setProperty("--subtitle-font", config.subtitleFont ? `"${config.subtitleFont}"` : "var(--font)");
+    root.style.setProperty("--title-size", `${clampNumber(config.titleSize,34,10,120)}px`);
+    root.style.setProperty("--subtitle-size", `${clampNumber(config.subtitleSize,16,8,72)}px`);
+    root.style.setProperty("--title-weight", String(clampNumber(config.titleWeight,750,100,900)));
+    root.style.setProperty("--subtitle-weight", String(clampNumber(config.subtitleWeight,400,100,900)));
+    root.style.setProperty("--title-spacing", `${clampNumber(config.letterSpacing,-0.8,-3,15)}px`);
+    ui.eyebrow.textContent = config.eyebrow || "";
+    ui.eyebrow.hidden = !config.eyebrow;
+  }
+
+  function renderCurrent() {
+    if (!activeItems.length) {
+      ui.headline.textContent = "Добавьте надписи в настройках";
+      ui.subtitle.textContent = "";
+      return;
+    }
+    const item = activeItems[current % activeItems.length];
+    ui.headline.textContent = item.title;
+    ui.subtitle.textContent = item.subtitle;
+    ui.subtitle.hidden = !item.subtitle;
+  }
+
+  function restartProgress() {
+    ui.progress.classList.remove("running");
+    void ui.progress.offsetWidth;
+    if (activeItems.length > 1) ui.progress.classList.add("running");
+  }
+
+  function animationClasses() {
+    if (config.animation === "fade") return ["fade-out", "fade-in"];
+    if (config.animation === "zoom") return ["zoom-out", "zoom-in"];
+    if (config.animation === "slide" && config.direction === "vertical") {
+      return ["exit-up", "enter-down"];
+    }
+    if (config.animation === "slide") return ["exit-left", "enter-right"];
+    return null;
+  }
+
+  function nextSlide() {
+    if (activeItems.length <= 1 || transitioning) return;
+    if (config.animation === "none") {
+      current = (current + 1) % activeItems.length;
+      renderCurrent();
+      restartProgress();
+      return;
+    }
+
+    const classes = animationClasses();
+    if (!classes) return;
+    transitioning = true;
+    const [outClass, inClass] = classes;
+    ui.copy.classList.remove("enter-right", "exit-left", "enter-left", "exit-right",
+      "fade-in", "fade-out", "zoom-in", "zoom-out", "enter-down", "exit-up");
+    void ui.copy.offsetWidth;
+    ui.copy.classList.add(outClass);
+
+    window.setTimeout(() => {
+      current = (current + 1) % activeItems.length;
+      renderCurrent();
+      ui.copy.classList.remove(outClass);
+      void ui.copy.offsetWidth;
+      ui.copy.classList.add(inClass);
+      restartProgress();
+      window.setTimeout(() => {
+        ui.copy.classList.remove(inClass);
+        transitioning = false;
+      }, config.motionDurationMs);
+    }, config.motionDurationMs);
+  }
+
+  function restartRotation() {
+    if (intervalTimer) clearInterval(intervalTimer);
+    if (transitionTimer) clearTimeout(transitionTimer);
+    activeItems = enabledItems();
+    current = 0;
+    transitioning = false;
+    setTheme();
+    renderCurrent();
+    restartProgress();
+    if (activeItems.length > 1) {
+      intervalTimer = setInterval(nextSlide, config.intervalSeconds * 1000);
+    }
+  }
+
+  function saveSettings() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+      restartRotation();
+      setStatus("Настройки сохранены и применены.");
+    } catch (error) {
+      setStatus("Не удалось сохранить настройки. Проверьте доступность локального хранилища.");
+      console.error(error);
+    }
+  }
+
+  function setStatus(message) { ui.status.textContent = message; }
+
+  function openEditor() {
+    ui.editor.classList.add("open");
+    populateEditor();
+  }
+  function closeEditor() { ui.editor.classList.remove("open"); }
+
+  function populateEditor() {
+    $("interval").value = config.intervalSeconds;
+    $("animation").value = config.animation;
+    $("direction").value = config.direction;
+    $("eyebrowInput").value = config.eyebrow;
+    $("accent").value = config.accentColor;
+    $("textColor").value = config.textColor;
+    $("mutedColor").value = config.mutedColor;
+    $("panelColor").value = config.panelColor;
+    $("motion").value = config.motionDurationMs;
+    $("titleSize").value = config.titleSize ?? 34;
+    $("subtitleSize").value = config.subtitleSize ?? 16;
+    $("titleWeight").value = String(config.titleWeight ?? 750);
+    $("subtitleWeight").value = String(config.subtitleWeight ?? 400);
+    $("letterSpacing").value = config.letterSpacing ?? -0.8;
+    renderFontControls();
+    renderItemEditor();
+  }
+
+  function renderItemEditor() {
+    ui.items.replaceChildren();
+    config.items.forEach((item, index) => {
+      const row = document.createElement("div");
+      row.className = "item";
+
+      const title = document.createElement("input");
+      title.type = "text"; title.placeholder = "Заголовок"; title.value = item.title;
+      title.setAttribute("aria-label", `Заголовок ${index + 1}`);
+      title.addEventListener("input", () => { item.title = title.value; });
+
+      const subtitle = document.createElement("input");
+      subtitle.type = "text"; subtitle.placeholder = "Подзаголовок"; subtitle.value = item.subtitle;
+      subtitle.setAttribute("aria-label", `Подзаголовок ${index + 1}`);
+      subtitle.addEventListener("input", () => { item.subtitle = subtitle.value; });
+
+      const enabled = document.createElement("input");
+      enabled.type = "checkbox"; enabled.className = "enabled"; enabled.checked = item.enabled;
+      enabled.title = "Показывать эту надпись";
+      enabled.addEventListener("change", () => { item.enabled = enabled.checked; });
+
+      const up = document.createElement("button");
+      up.className = "small move"; up.textContent = "↑"; up.title = "Переместить вверх";
+      up.disabled = index === 0;
+      up.addEventListener("click", () => moveItem(index, -1));
+
+      const down = document.createElement("button");
+      down.className = "small move"; down.textContent = "↓"; down.title = "Переместить вниз";
+      down.disabled = index === config.items.length - 1;
+      down.addEventListener("click", () => moveItem(index, 1));
+
+      const remove = document.createElement("button");
+      remove.className = "small danger"; remove.textContent = "✕"; remove.title = "Удалить надпись";
+      remove.addEventListener("click", () => {
+        config.items.splice(index, 1);
+        renderItemEditor();
+      });
+
+      row.append(title, subtitle, enabled, up, down, remove);
+      ui.items.append(row);
+    });
+  }
+
+  function moveItem(index, offset) {
+    const target = index + offset;
+    if (target < 0 || target >= config.items.length) return;
+    [config.items[index], config.items[target]] = [config.items[target], config.items[index]];
+    renderItemEditor();
+  }
+
+  function renderFontControls() {
+    ["titleFont", "subtitleFont"].forEach(id => {
+      const select = $(id);
+      const selected = id === "titleFont" ? config.titleFont : config.subtitleFont;
+      select.replaceChildren(new Option("Системный шрифт", ""));
+      uploadedFonts.forEach(font => select.add(new Option(font.name, font.family)));
+      select.value = uploadedFonts.some(font => font.family === selected) ? selected : "";
+    });
+    const list = $("fontList");
+    list.replaceChildren();
+    if (!uploadedFonts.length) {
+      const note = document.createElement("div");
+      note.className = "font-note";
+      note.textContent = "Пока нет загруженных шрифтов.";
+      list.append(note);
+    }
+    uploadedFonts.forEach(font => {
+      const row = document.createElement("div");
+      row.className = "font-entry";
+      const name = document.createElement("span");
+      name.textContent = `${font.name} — ${font.fileName}`;
+      const del = document.createElement("button");
+      del.className = "small danger";
+      del.textContent = "Удалить";
+      del.addEventListener("click", async () => {
+        await fontDBRequest("readwrite", "delete", font.id);
+        if (config.titleFont === font.family) config.titleFont = "";
+        if (config.subtitleFont === font.family) config.subtitleFont = "";
+        await reloadFonts();
+        renderFontControls();
+        setTheme();
+        setStatus("Шрифт удалён. Сохраните настройки.");
+      });
+      row.append(name, del);
+      list.append(row);
+    });
+  }
+
+  async function uploadFont() {
+    const file = $("fontFile").files[0];
+    if (!file) return setStatus("Сначала выберите файл шрифта.");
+    const ext = file.name.split(".").pop().toLowerCase();
+    if (!["woff2","woff","ttf","otf"].includes(ext)) return setStatus("Поддерживаются WOFF2, WOFF, TTF и OTF.");
+    if (file.size > 12 * 1024 * 1024) return setStatus("Максимальный размер файла — 12 МБ.");
+    const family = "OBSFont_" + Date.now() + "_" + Math.random().toString(36).slice(2,7);
+    const blob = file.slice(0, file.size, file.type);
+    try {
+      const face = new FontFace(family, `url(${URL.createObjectURL(blob)})`);
+      await face.load();
+      document.fonts.add(face);
+      await fontDBRequest("readwrite", "put", {
+        id: family, family, name: file.name.replace(/\.[^.]+$/, ""),
+        fileName: file.name, blob, addedAt: Date.now()
+      });
+      await reloadFonts();
+      config.titleFont = family;
+      renderFontControls();
+      $("titleFont").value = family;
+      setTheme();
+      $("fontFile").value = "";
+      setStatus("Шрифт загружен и выбран для заголовка. Нажмите «Сохранить настройки».");
+    } catch (err) {
+      console.error(err);
+      setStatus("Не удалось загрузить шрифт. Возможно, файл повреждён или недоступен IndexedDB.");
+    }
+  }
+
+  function readEditorFields() {
+    config.intervalSeconds = clampNumber($("interval").value, 6, 1, 3600);
+    config.animation = $("animation").value;
+    config.direction = $("direction").value;
+    config.eyebrow = $("eyebrowInput").value;
+    config.accentColor = $("accent").value;
+    config.textColor = $("textColor").value;
+    config.mutedColor = $("mutedColor").value;
+    config.panelColor = $("panelColor").value.trim() || "rgba(0,0,0,0)";
+    config.motionDurationMs = clampNumber($("motion").value, 520, 100, 3000);
+    config.titleFont = $("titleFont").value;
+    config.subtitleFont = $("subtitleFont").value;
+    config.titleSize = clampNumber($("titleSize").value, 34, 10, 120);
+    config.subtitleSize = clampNumber($("subtitleSize").value, 16, 8, 72);
+    config.titleWeight = clampNumber($("titleWeight").value, 750, 100, 900);
+    config.subtitleWeight = clampNumber($("subtitleWeight").value, 400, 100, 900);
+    config.letterSpacing = clampNumber($("letterSpacing").value, -0.8, -3, 15);
+  }
+
+  function exportSettings() {
+    readEditorFields();
+    const blob = new Blob([JSON.stringify(config, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url; link.download = "obs-text-rotator-config.json";
+    link.click();
+    URL.revokeObjectURL(url);
+    setStatus("Экспорт конфигурации запущен.");
+  }
+
+  async function importSettings(file) {
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      config = normalize(parsed);
+      populateEditor();
+      saveSettings();
+    } catch (error) {
+      setStatus("Не удалось импортировать JSON: проверьте формат файла.");
+    }
+  }
+
+  $("editorToggle").addEventListener("click", openEditor);
+  $("closeEditor").addEventListener("click", closeEditor);
+  $("uploadFont").addEventListener("click", uploadFont);
+  $("addItem").addEventListener("click", () => {
+    config.items.push({ title: "Новая надпись", subtitle: "", enabled: true });
+    renderItemEditor();
+  });
+  $("save").addEventListener("click", () => { readEditorFields(); saveSettings(); });
+  $("export").addEventListener("click", exportSettings);
+  $("import").addEventListener("click", () => $("importFile").click());
+  $("importFile").addEventListener("change", event => importSettings(event.target.files[0]));
+  $("reset").addEventListener("click", () => {
+    if (!confirm("Вернуть исходные настройки и три примера надписей?")) return;
+    config = cloneDefaults();
+    populateEditor();
+    saveSettings();
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key.toLowerCase() === "e" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) {
+      ui.editor.classList.contains("open") ? closeEditor() : openEditor();
+    }
+    if (event.key === "Escape") closeEditor();
+  });
+
+  // Vertical slide keyframes are included separately to keep direction configurable.
+  const verticalStyles = document.createElement("style");
+  verticalStyles.textContent = `
+    @keyframes exit-up { to { opacity:0; transform:translateY(-32px); filter:blur(3px); } }
+    @keyframes enter-down { from { opacity:0; transform:translateY(32px); filter:blur(3px); } to { opacity:1; transform:none; filter:blur(0); } }
+  `;
+  document.head.append(verticalStyles);
+
+  (async () => {
+    try { await reloadFonts(); }
+    catch (err) { console.warn("Font storage unavailable:", err); }
+    restartRotation();
+  })();
+})();
+</script>
+</body>
+</html>
