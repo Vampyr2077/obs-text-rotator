@@ -31,6 +31,8 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
 .headline { font-size:var(--title-size,clamp(24px,3.1vw,36px)); line-height:1.12; font-weight:var(--title-weight,400); letter-spacing:var(--title-spacing,.035em); font-family:var(--title-font,var(--font)); overflow-wrap:anywhere; color:var(--text); text-shadow:0 0 5px rgba(235,202,145,.28), 0 1px 2px rgba(0,0,0,.8); text-shadow:0 0 5px color-mix(in srgb, var(--accent) 35%, transparent), 0 1px 2px rgba(0,0,0,.8); }
 .subtitle { display:table; margin-top:5px; padding-bottom:2px; color:var(--muted); font-size:var(--subtitle-size,clamp(17px,1.9vw,22px)); font-weight:var(--subtitle-weight,400); font-family:var(--subtitle-font,var(--font)); line-height:1.25; letter-spacing:.025em; overflow-wrap:anywhere; border-bottom:1px solid rgba(230,214,185,.55); text-shadow:0 0 5px rgba(235,202,145,.22), 0 1px 2px rgba(0,0,0,.85); border-bottom:1px solid color-mix(in srgb, var(--muted) 60%, transparent); text-shadow:0 0 5px color-mix(in srgb, var(--muted) 28%, transparent), 0 1px 2px rgba(0,0,0,.85); }
 .subtitle:empty { display:none; }
+.rotator[data-align="center"] .subtitle { margin-left:auto; margin-right:auto; }
+.rotator[data-align="right"] .subtitle { margin-left:auto; }
 .progress-track { display:none; position:absolute; left:0; right:0; bottom:0; height:3px; background:rgba(255,255,255,.09); }
 .progress-fill { width:0; height:100%; background:var(--accent); }
 .progress-fill.running { animation:progress var(--interval) linear forwards; }
@@ -385,6 +387,7 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
     root.style.setProperty("--subtitle-weight", String(clampNumber(config.subtitleWeight,400,100,900)));
     root.style.setProperty("--title-spacing", `${clampNumber(config.letterSpacing,-0.8,-3,15)}px`);
     ui.rotator.style.textAlign = config.textAlign || "left";
+    ui.rotator.dataset.align = config.textAlign || "left";
     ui.eyebrow.textContent = config.eyebrow || "";
     ui.eyebrow.hidden = !config.eyebrow;
   }
@@ -410,7 +413,8 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
     h.style.whiteSpace = "nowrap";
     let size = max;
     h.style.fontSize = size + "px";
-    while (size > 10 && h.scrollWidth > available) { size--; h.style.fontSize = size + "px"; }
+    const floor = Math.max(10, Math.round(max * 0.6));
+    while (size > floor && h.scrollWidth > available) { size--; h.style.fontSize = size + "px"; }
     h.style.whiteSpace = "";
   }
   if (typeof ResizeObserver !== "undefined") new ResizeObserver(fitHeadline).observe(ui.rotator);
@@ -880,7 +884,7 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
     if (event.key === "Escape") closeEditor();
   });
 
-  document.addEventListener("obsSourceVisibleChanged", event => {
+  window.addEventListener("obsSourceVisibleChanged", event => {
     sourceVisible=Boolean(event.detail?.visible ?? event.detail?.isVisible ?? true);
     if (!sourceVisible) { if(intervalTimer)clearTimeout(intervalTimer); if(transitionTimer)clearTimeout(transitionTimer); intervalTimer=transitionTimer=null; transitioning=false; ui.copy.classList.remove("exit-left","enter-right","exit-up","enter-down","fade-out","fade-in","zoom-out","zoom-in"); ui.progress.classList.remove("running"); }
     else restartRotation();
