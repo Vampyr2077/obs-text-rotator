@@ -670,7 +670,7 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
   async function importSettings(file) {
     if (!file) return;
     try {
-      const text = (await file.text()).replace(/^\\s*window\\.ROTATOR_CONFIG\\s*=\\s*/, "").replace(/;\\s*$/, "");
+      const text = (await file.text()).replace(/^\s*window\.ROTATOR_CONFIG\s*=\s*/, "").replace(/;\s*$/, "");
       const parsed = JSON.parse(text);
       config = normalize(parsed);
       populateEditor();
