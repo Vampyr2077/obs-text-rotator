@@ -296,6 +296,16 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
 
   function loadSettings() {
     try {
+      const param = new URLSearchParams(location.search).get("config");
+      if (param) {
+        const bin = atob(param.replace(/-/g, "+").replace(/_/g, "/"));
+        const json = new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+        return normalize(JSON.parse(json));
+      }
+    } catch (error) {
+      console.warn("Не удалось прочитать параметр ?config=:", error);
+    }
+    try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) return normalize(JSON.parse(saved));
     } catch (error) {
@@ -422,7 +432,9 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
   function advanceCurrent() {
     if (current + 1 < activeItems.length) { current++; return; }
     if (config.randomOrder) {
+      const last = activeItems[activeItems.length - 1];
       for (let i=activeItems.length-1;i>0;i--) { const j=Math.floor(Math.random()*(i+1)); [activeItems[i],activeItems[j]]=[activeItems[j],activeItems[i]]; }
+      if (activeItems.length > 2 && activeItems[0] === last) [activeItems[0], activeItems[1]] = [activeItems[1], activeItems[0]];
     }
     current=0;
   }
