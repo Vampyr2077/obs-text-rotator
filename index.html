@@ -320,7 +320,18 @@ html, body { width:100%; height:100%; margin:0; overflow:hidden; background:tran
       try { local = JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch {}
       const file = window.ROTATOR_CONFIG && typeof window.ROTATOR_CONFIG === "object" ? window.ROTATOR_CONFIG : null;
       const newest = [local, file].filter(Boolean).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0];
-      if (newest) return normalize(newest);
+      if (newest) {
+        const result = normalize(newest);
+        // Шрифты живут только в профиле OBS: если побеждает config.js без шрифта, оставляем локальный выбор
+        if (newest === file && local) {
+          if (!file.titleFont && local.titleFont) result.titleFont = local.titleFont;
+          if (!file.subtitleFont && local.subtitleFont) {
+            result.subtitleFont = local.subtitleFont;
+            result.separateSubtitleFont = Boolean(local.separateSubtitleFont);
+          }
+        }
+        return result;
+      }
     } catch (error) {
       console.warn("Не удалось загрузить config.js или локальные настройки:", error);
     }
