@@ -253,3 +253,10 @@ footer { position: sticky; bottom: 0; margin-top: 20px; padding: 16px 0; backgro
   .canvas { justify-items: start; }
   nav { gap: 15px; }
 }
+
+
+textarea { width: 100%; padding: 9px 13px; font: 12px/1.45 Consolas, "Segoe UI Mono", monospace; color: inherit; border: 1px solid #40414e; border-radius: 8px; background: #15161d; resize: vertical; }
+#barStage { width: 100%; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: repeating-conic-gradient(#191a21 0 25%, #20212a 0 50%) 0 0 / 20px 20px; }
+#barFrame { display: block; border: 0; transform-origin: 0 0; background: transparent; }
+#barPane { display: grid; gap: 12px; }
+#barPane label { display: grid; gap: 6px; }
