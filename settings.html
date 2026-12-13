@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Text Rotator · Редактор OBS</title>
+  <link rel="stylesheet" href="assets/css/widget.css">
+  <link rel="stylesheet" href="assets/css/settings.css">
+  <script defer src="assets/js/config.js"></script>
+  <script defer src="assets/js/storage.js"></script>
+  <script defer src="assets/js/rotator.js"></script>
+  <script defer src="assets/js/color-picker.js"></script>
+  <script defer src="assets/js/settings.js"></script>
+</head>
+<body>
+  <header><div class="shell row">
+    <div class="brand"><svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#9469ff"/><path d="M8 12V9h20v3M18 10v15m-4 0h8" stroke="white" fill="none" stroke-width="2.6" stroke-linecap="round"/></svg>Text Rotator</div>
+    <button id="connection"><i></i><span>Подключить папку</span></button>
+  </div></header>
+  <main class="shell editor">
+    <section id="setup">
+      <h2>Подключите папку данных</h2>
+      <p>Скопируйте путь и вставьте его в адресную строку окна выбора. Разрешите браузеру изменять файлы в папке.</p>
+      <div class="row"><input id="path" readonly aria-label="Путь к папке данных"><button id="copyPath">Копировать</button><button id="choose" class="primary">Выбрать папку</button><button id="reconnect" hidden>Разрешить доступ</button></div>
+      <p id="setupMessage" role="status"></p>
+    </section>
+    <nav aria-label="Разделы редактора">
+      <button data-tab="messages" aria-pressed="true">Надписи</button>
+      <button data-tab="rotation">Ротация</button>
+      <button data-tab="appearance">Оформление</button>
+      <button data-tab="fonts">Шрифты</button>
+      <button data-tab="resources">Ресурсы</button>
+      <button data-tab="preferences">Настройки</button>
+    </nav>
+    <div class="workspace">
+      <div class="panel controls">
+        <section id="messages">
+          <div class="row spread"><h2>Надписи <span id="count"></span></h2><button id="add">＋ Добавить</button></div>
+          <div id="list"></div>
+          <div id="fields">
+            <label>Заголовок<input id="title" placeholder="Текст надписи"></label>
+            <label>Подзаголовок<input id="subtitle" placeholder="Необязательно"></label>
+            <div class="row spread">
+              <label>Длительность, с<input type="number" min="1" max="3600" step="any" id="durationSeconds"></label>
+              <label class="check"><input type="checkbox" id="enabled">Показывать</label>
+            </div>
+          </div>
+        </section>
+        <section id="rotation" hidden>
+          <h2>Ротация</h2>
+          <label>Общий интервал, с<input type="number" data-key="intervalSeconds"></label>
+          <label class="check"><input type="checkbox" data-key="randomOrder">Перемешивать после каждого круга</label>
+          <h3>Переходы</h3>
+          <div class="pair">
+            <label>Анимация<select data-key="animation"><option value="slide">Слайд</option><option value="fade">Затухание</option><option value="zoom">Увеличение</option><option value="none">Без анимации</option></select></label>
+            <label>Направление<select data-key="direction"><option value="horizontal">Горизонтально</option><option value="vertical">Вертикально</option></select></label>
+          </div>
+          <label>Длительность одной фазы, мс<input type="number" data-key="motionDurationMs"></label>
+          <label class="check"><input type="checkbox" data-key="animateFirst">Анимировать первое появление</label>
+          <p>При повторном показе источника очередь начинается с первой надписи.</p>
+        </section>
+        <section id="appearance" hidden>
+          <h2>Оформление</h2>
+          <label>Верхняя подпись<input data-key="eyebrow" placeholder="Общая для всех надписей"></label>
+          <label>Выравнивание<select data-key="textAlign"><option value="left">Слева</option><option value="center">По центру</option><option value="right">Справа</option></select></label>
+          <div class="pair">
+            <div>Заголовок<input aria-label="Цвет заголовка" type="color" data-key="textColor"></div>
+            <div>Подзаголовок<input aria-label="Цвет подзаголовка" type="color" data-key="mutedColor"></div>
+            <div>Акцент<input aria-label="Цвет акцента" type="color" data-key="accentColor"></div>
+            <div>Фон<input aria-label="Цвет фона" type="color" data-key="backgroundColor"></div>
+          </div>
+          <label class="check"><input type="checkbox" data-key="backgroundEnabled">Показывать фон</label>
+          <div id="colorPopup" popover role="dialog" aria-labelledby="colorName">
+            <div class="row spread">
+              <strong id="colorName"></strong>
+              <button type="button" popovertarget="colorPopup" popovertargetaction="hide" aria-label="Закрыть палитру">×</button>
+            </div>
+            <div class="color-plane" aria-hidden="true"><i></i></div>
+            <label class="color-hex">HEX<input id="colorHex" maxlength="7" spellcheck="false" autocomplete="off"></label>
+            <label>H<input type="range" aria-label="Оттенок" max="360"><output></output></label>
+            <label>S<input type="range" aria-label="Насыщенность" max="100"><output></output></label>
+            <label>L<input type="range" aria-label="Светлота" max="100"><output></output></label>
+            <label id="opacityRow" hidden>Непрозрачность<input type="range" data-key="backgroundOpacity" aria-label="Непрозрачность фона" max="100"><output></output></label>
+            <div class="color-presets"></div>
+          </div>
+        </section>
+        <section id="fonts" hidden>
+          <h2>Шрифты</h2>
+          <label>Шрифт заголовка<select data-key="titleFont"></select></label>
+          <div class="pair">
+            <label>Размер, px<input type="number" data-key="titleSize"></label>
+            <label>Жирность<input type="number" data-key="titleWeight"></label>
+          </div>
+          <label>Межбуквенный интервал, px<input type="number" data-key="letterSpacing"></label>
+          <label class="check"><input type="checkbox" data-key="separateSubtitleFont">Отдельный шрифт подзаголовка</label>
+          <label>Шрифт подзаголовка<select data-key="subtitleFont"></select></label>
+          <div class="pair">
+            <label>Размер, px<input type="number" data-key="subtitleSize"></label>
+            <label>Жирность<input type="number" data-key="subtitleWeight"></label>
+          </div>
+          <label>Длинные строки<select data-key="autoFit"><option value="true">Уменьшать шрифт</option><option value="false">Обрезать с многоточием</option></select></label>
+        </section>
+        <section id="resources" hidden>
+          <div class="row spread"><h2>Ресурсы</h2><button id="scan">Обновить</button></div>
+          <h3>Шрифты</h3><p>Добавьте TTF, OTF, WOFF или WOFF2 в data/fonts.</p><div id="fontList"></div>
+          <h3>Иконки</h3><p>Добавьте SVG, PNG или WebP в data/icons.</p><div id="iconList"></div>
+        </section>
+        <section id="preferences" hidden>
+          <h2>Настройки</h2>
+          <label>Проверять изменения в OBS каждые, с<input type="number" data-key="pollSeconds"></label>
+          <p>От 1 до 604 800 секунд. Чтобы сразу применить новый интервал, обновите источник в OBS.</p>
+          <h3>Конфигурация</h3>
+          <div class="row"><button id="import">Импорт JSON</button><input id="file" type="file" accept=".json,application/json" hidden><button id="export">Экспорт JSON</button><button id="reset">Сбросить</button></div>
+          <h3>Резервные копии</h3>
+          <p>Выберите одну из пяти предыдущих версий и сохраните её для применения в OBS.</p>
+          <div id="history"></div>
+        </section>
+      </div>
+      <aside class="panel">
+        <div class="row spread"><h2>Предпросмотр</h2><span class="size">500 × 90 px</span></div>
+        <div class="canvas"><div id="preview"></div></div>
+        <div class="row playback">
+          <button id="previous" aria-label="Предыдущая надпись">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13 4 7 10l6 6"/></svg>
+          </button>
+          <button id="play" aria-label="Запустить ротацию">
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path class="play-icon" d="M5 3.8Q5 2.5 6.2 3.2L17 9.3Q18.2 10 17 10.7L6.2 16.8Q5 17.5 5 16.2Z"/>
+              <g class="pause-icon">
+                <rect x="4" y="3" width="4.5" height="14" rx="1.2"/>
+                <rect x="11.5" y="3" width="4.5" height="14" rx="1.2"/>
+              </g>
+            </svg>
+          </button>
+          <button id="next" aria-label="Следующая надпись">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4 6 6-6 6"/></svg>
+          </button>
+          <span id="position"></span>
+        </div>
+        <p id="warning" role="status"></p>
+      </aside>
+    </div>
+    <footer class="row"><span id="status" role="status"></span><button id="undo">Отменить</button><button class="primary" id="save">Сохранить</button></footer>
+  </main>
+</body>
+</html>

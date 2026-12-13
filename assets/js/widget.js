@@ -1,0 +1,45 @@
+"use strict";
+
+const player = new Rotator(document.getElementById("widget"));
+let latestConfig;
+let visible = true;
+let pollTimer;
+let request;
+
+async function refreshWidget() {
+  clearTimeout(pollTimer);
+  request?.abort();
+  const controller = new AbortController();
+  request = controller;
+  try {
+    const response = await fetch("data/config.json", { cache: "no-store", signal: controller.signal });
+    if (!response.ok) throw Error("HTTP " + response.status);
+    const config = RotatorConfig.normalize(await response.json());
+    if (controller.signal.aborted) return;
+    if (JSON.stringify(config) !== JSON.stringify(latestConfig)) {
+      prepareFont(config.titleFont);
+      prepareFont(config.subtitleFont);
+      player.updateConfig(config);
+      latestConfig = config;
+    }
+  } catch (error) {
+    if (!controller.signal.aborted) console.warn("Не удалось прочитать data/config.json", error);
+  } finally {
+    if (visible && request === controller) {
+      pollTimer = setTimeout(refreshWidget, (latestConfig?.pollSeconds ?? 5) * 1000);
+    }
+  }
+}
+
+window.addEventListener("obsSourceVisibleChanged", event => {
+  visible = Boolean(event.detail?.visible ?? event.detail?.isVisible ?? true);
+  if (!visible) {
+    clearTimeout(pollTimer);
+    request?.abort();
+    player.stop();
+    return;
+  }
+  if (latestConfig) player.start(latestConfig);
+  refreshWidget();
+});
+refreshWidget();
