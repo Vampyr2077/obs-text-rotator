@@ -42,8 +42,8 @@ class Rotator {
     this.index = 0;
     this.playing = play && this.queue.length > 1;
     const selected = config.items[selection];
-    if (selected) this.index = Math.max(0, this.queue.indexOf(selected));
-    this.show(selected || this.queue[this.index]);
+    if (selected && this.queue.includes(selected)) this.index = this.queue.indexOf(selected);
+    this.show(this.queue[this.index]);
     if (play && config.animateFirst && this.queue.length && config.animation !== "none") {
       this.animate(true, () => this.schedule());
     } else this.schedule();
