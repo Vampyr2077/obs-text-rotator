@@ -42,7 +42,7 @@ const RotatorConfig = (() => {
       const value = raw[key] ?? fallback;
       if (typeof value !== typeof fallback ||
           (limits[key] && (!Number.isFinite(value) || value < limits[key][0] || value > limits[key][1])) ||
-          (key === "fontRevision" && !Number.isSafeInteger(value)) ||
+          (["width", "height", "fontRevision"].includes(key) && !Number.isSafeInteger(value)) ||
           (choices[key] && !choices[key].includes(value)) ||
           (key.endsWith("Color") && !/^#[0-9a-f]{6}$/i.test(value))) {
         throw Error("Некорректное значение поля " + key);
