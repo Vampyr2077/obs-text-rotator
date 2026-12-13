@@ -161,7 +161,7 @@ for (const input of controls) {
   const key = input.dataset.key;
   if (input.type === "number") {
     [input.min, input.max] = RotatorConfig.limits[key];
-    input.step = "any";
+    input.step = ["width", "height"].includes(key) ? "1" : "any";
     input.required = true;
   }
   const commitControl = () => {
