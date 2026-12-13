@@ -1,0 +1,7 @@
+/data/*
+!/data/.rotator
+!/data/fonts/
+!/data/icons/
+!/data/backups/
+/data/*/*
+!/data/*/.gitkeep

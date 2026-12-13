@@ -1,0 +1,115 @@
+"use strict";
+
+const folderKey = location.pathname;
+function rememberedFolder(handle) {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open("rotator-directories", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("folders");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction("folders", handle ? "readwrite" : "readonly");
+      const store = tx.objectStore("folders");
+      const request = handle ? store.put(handle, folderKey) : store.get(folderKey);
+      tx.oncomplete = () => resolve(request.result);
+      tx.onabort = () => reject(tx.error);
+      db.close();
+    };
+  });
+}
+
+async function readFile(folder, name) {
+  const handle = await folder.getFileHandle(name);
+  return (await handle.getFile()).text();
+}
+
+async function writeFile(folder, name, text) {
+  const handle = await folder.getFileHandle(name, { create: true });
+  const stream = await handle.createWritable();
+  try {
+    await stream.write(text);
+    await stream.close();
+  } catch (error) {
+    await stream.abort().catch(() => {});
+    throw error;
+  }
+}
+
+class ProjectFolder {
+  constructor(handle) {
+    this.handle = handle;
+  }
+
+  async connect() {
+    const marker = await readFile(this.handle, ".rotator").catch(() => "");
+    if (this.handle.name !== "data" || marker.trim() !== "obs-text-rotator-v1") {
+      throw Error("Выберите папку data рядом с settings.html. В ней должен быть файл .rotator.");
+    }
+    for (const name of ["fonts", "icons", "backups"]) {
+      this[name] = await this.handle.getDirectoryHandle(name, { create: true });
+    }
+    return this.lock(async () => {
+      try {
+        this.original = await readFile(this.handle, "config.json");
+      } catch (error) {
+        if (error.name !== "NotFoundError") throw error;
+        if ((await this.history()).length) {
+          this.original = null;
+          return null;
+        }
+        this.original = JSON.stringify(RotatorConfig.defaults(), null, 2);
+        await writeFile(this.handle, "config.json", this.original);
+      }
+      try {
+        return RotatorConfig.normalize(JSON.parse(this.original));
+      } catch {
+        return null;
+      }
+    });
+  }
+
+  lock(task) {
+    return navigator.locks.request("rotator-config-write", task);
+  }
+
+  async history() {
+    const names = [];
+    for await (const name of this.backups.keys()) {
+      if (/^config-\d{13}\.json$/.test(name)) names.push(name);
+    }
+    return names.sort().reverse();
+  }
+
+  async save(config) {
+    const next = JSON.stringify(RotatorConfig.normalize(config), null, 2);
+    return this.lock(async () => {
+      let previous;
+      try {
+        previous = await readFile(this.handle, "config.json");
+      } catch (error) {
+        if (error.name !== "NotFoundError") throw error;
+        previous = null;
+      }
+      if (previous !== this.original) {
+        throw Error("Файл изменился в другом окне. Экспортируйте черновик и перезагрузите страницу.");
+      }
+      if (next === previous) return;
+      if (previous !== null) {
+        let prefix = "config-";
+        try {
+          RotatorConfig.normalize(JSON.parse(previous));
+        } catch {
+          prefix = "damaged-";
+        }
+        await writeFile(this.backups, prefix + Date.now() + ".json", previous);
+      }
+      await writeFile(this.handle, "config.json", next);
+      this.original = next;
+      try {
+        for (const name of (await this.history()).slice(5)) await this.backups.removeEntry(name);
+      } catch {
+        return "Настройки сохранены. Не удалось удалить старые копии.";
+      }
+    });
+  }
+}
