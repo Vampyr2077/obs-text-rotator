@@ -124,11 +124,15 @@ class Rotator {
     this.configure(this.pendingConfig);
     this.pendingConfig = null;
     this.playing = this.queue.length > 1;
-    // If the current item disappeared, step(1) from -1 starts the new queue.
+    // Match the complete previous item first. A title alone is ambiguous when
+    // multiple messages share a heading or messages have been reordered.
     const sameRow = this.config.items[oldPosition];
-    this.index = sameRow?.title === current.title
-      ? this.queue.indexOf(sameRow)
-      : this.queue.findIndex(item => item.title === current.title);
+    const matches = item => item.title === current.title &&
+      item.subtitle === current.subtitle &&
+      item.enabled === current.enabled;
+    const candidate = sameRow && matches(sameRow) ? sameRow :
+      this.queue.find(matches);
+    this.index = candidate ? this.queue.indexOf(candidate) : -1;
   }
 
   step(delta) {
