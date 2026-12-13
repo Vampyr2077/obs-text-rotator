@@ -11,6 +11,7 @@
   <script defer src="assets/js/rotator.js"></script>
   <script defer src="assets/js/color-picker.js"></script>
   <script defer src="assets/js/settings.js"></script>
+  <script defer src="assets/js/bar.js"></script>
 </head>
 <body>
   <header><div class="shell row">
@@ -29,6 +30,7 @@
       <button data-tab="rotation">Ротация</button>
       <button data-tab="appearance">Оформление</button>
       <button data-tab="fonts">Шрифты</button>
+      <button data-tab="bar">Донат-полоска</button>
       <button data-tab="resources">Ресурсы</button>
       <button data-tab="preferences">Настройки</button>
     </nav>
@@ -106,6 +108,37 @@
           </div>
           <label>Длинные строки<select data-key="autoFit"><option value="true">Уменьшать шрифт</option><option value="false">Обрезать с многоточием</option></select></label>
         </section>
+        <section id="bar" hidden>
+          <h2>Донат-полоска</h2>
+          <p>Генератор CSS для виджета цели DonationAlerts. Готовый код вставьте в «Пользовательский CSS» источника в OBS.</p>
+          <div class="pair">
+            <label>Форма<select data-key="barShape"><option value="rounded">Скруглённая</option><option value="pill">Капсула</option><option value="bar">Прямоугольник</option><option value="tree">Ёлка</option></select></label>
+            <label>Заливка<select data-key="barFill"><option value="horizontal">Слева направо</option><option value="vertical">Снизу вверх</option></select></label>
+          </div>
+          <div class="pair">
+            <label>Ширина, px<input type="number" data-key="barWidth"></label>
+            <label>Высота, px<input type="number" data-key="barHeight"></label>
+            <label>Скругление, px<input type="number" data-key="barRadius"></label>
+            <label>Свечение, px<input type="number" data-key="barGlow"></label>
+          </div>
+          <div class="pair">
+            <label>Фон полоски<input aria-label="Цвет фона полоски" type="color" data-key="barTrackColor"></label>
+            <label>Заливка<input aria-label="Цвет заливки" type="color" data-key="barFillColor"></label>
+            <label>Конец градиента<input aria-label="Цвет конца градиента" type="color" data-key="barFillEndColor"></label>
+            <label>Текст<input aria-label="Цвет текста полоски" type="color" data-key="barTextColor"></label>
+          </div>
+          <button type="button" id="barFromRotator">Взять цвета и шрифт ротатора</button>
+          <label>Шрифт, установленный в системе<input data-key="barFontFamily" maxlength="200" placeholder="Например, Montserrat"></label>
+          <label class="check"><input type="checkbox" data-key="barEmbedFont">Встроить шрифт заголовка ротатора в CSS</label>
+          <p id="barFontNote"></p>
+          <label class="check"><input type="checkbox" data-key="barTextInside">Текст лежит внутри полоски</label>
+          <h3>Разметка виджета</h3>
+          <label>Селектор полоски<input data-key="barTrackSel" maxlength="200"></label>
+          <label>Селектор заливки<input data-key="barFillSel" maxlength="200"></label>
+          <label>Селектор текста<input data-key="barTextSel" maxlength="200"></label>
+          <label>HTML-дамп виджета для предпросмотра (необязательно)<textarea id="barMarkup" rows="5" spellcheck="false" placeholder="Вставьте разметку виджета цели. Хранится только в этом браузере."></textarea></label>
+          <button type="button" id="barMarkupClear">Вернуть пример</button>
+        </section>
         <section id="resources" hidden>
           <div class="row spread"><h2>Ресурсы</h2><button id="scan">Обновить</button></div>
           <h3>Шрифты</h3><p>Добавьте TTF, OTF, WOFF или WOFF2 в data/fonts.</p><div id="fontList"></div>
@@ -122,7 +155,7 @@
           <div id="history"></div>
         </section>
       </div>
-      <aside class="panel">
+      <aside class="panel" id="rotatorPane">
         <div class="row spread"><h2>Предпросмотр</h2><span class="size" id="previewSize">500 × 90 px</span></div>
         <div class="canvas"><div id="preview"></div></div>
         <div class="row playback">
@@ -144,6 +177,15 @@
           <span id="position"></span>
         </div>
         <p id="warning" role="status"></p>
+      </aside>
+      <aside class="panel" id="barPane" hidden>
+        <div class="row spread"><h2>Предпросмотр полоски</h2><span class="size" id="barSize"></span></div>
+        <div id="barStage"><iframe id="barFrame" title="Предпросмотр донат-полоски" sandbox="allow-same-origin"></iframe></div>
+        <label>Заполнено, %<input type="range" id="barPercent" min="0" max="100" value="62"><output id="barPercentOut">62</output></label>
+        <label>Пример текста<select id="barSample"><option value="short">Короткий</option><option value="long">Длинный</option></select></label>
+        <h3>CSS для OBS</h3>
+        <textarea id="barCss" rows="9" readonly spellcheck="false"></textarea>
+        <div class="row"><button class="primary" id="barCopy">Скопировать CSS</button><span id="barCopyStatus" role="status"></span></div>
       </aside>
     </div>
     <footer class="row"><span id="status" role="status"></span><button id="undo">Отменить</button><button class="primary" id="save">Сохранить</button></footer>
