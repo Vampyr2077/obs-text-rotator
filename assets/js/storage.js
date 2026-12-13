@@ -1,6 +1,6 @@
 "use strict";
 
-const folderKey = location.pathname;
+const folderKey = location.host + location.pathname;
 function rememberedFolder(handle) {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open("rotator-directories", 1);
