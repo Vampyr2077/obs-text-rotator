@@ -1,0 +1,7 @@
+{
+  "name": "obs-text-rotator",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  }
+}

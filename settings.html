@@ -36,10 +36,11 @@
       <div class="panel controls">
         <section id="messages">
           <div class="row spread"><h2>Надписи <span id="count"></span></h2><button id="add">＋ Добавить</button></div>
+          <p>В предпросмотре доступны все строки, включая отключённые. В виджете показываются только включённые.</p>
           <div id="list"></div>
           <div id="fields">
-            <label>Заголовок<input id="title" placeholder="Текст надписи"></label>
-            <label>Подзаголовок<input id="subtitle" placeholder="Необязательно"></label>
+            <label>Заголовок<input id="title" maxlength="500" placeholder="Текст надписи"></label>
+            <label>Подзаголовок<input id="subtitle" maxlength="500" placeholder="Необязательно"></label>
             <div class="row spread">
               <label>Длительность, с<input type="number" min="1" max="3600" step="any" id="durationSeconds"></label>
               <label class="check"><input type="checkbox" id="enabled">Показывать</label>
@@ -61,6 +62,10 @@
         </section>
         <section id="appearance" hidden>
           <h2>Оформление</h2>
+          <div class="pair">
+            <label>Ширина виджета, px<input type="number" step="1" data-key="width"></label>
+            <label>Высота виджета, px<input type="number" step="1" data-key="height"></label>
+          </div>
           <label>Верхняя подпись<input data-key="eyebrow" placeholder="Общая для всех надписей"></label>
           <label>Выравнивание<select data-key="textAlign"><option value="left">Слева</option><option value="center">По центру</option><option value="right">Справа</option></select></label>
           <div class="pair">
@@ -70,6 +75,7 @@
             <div>Фон<input aria-label="Цвет фона" type="color" data-key="backgroundColor"></div>
           </div>
           <label class="check"><input type="checkbox" data-key="backgroundEnabled">Показывать фон</label>
+          <label class="check"><input type="checkbox" data-key="subtitleUnderline">Подчёркивать подзаголовок</label>
           <div id="colorPopup" popover role="dialog" aria-labelledby="colorName">
             <div class="row spread">
               <strong id="colorName"></strong>
@@ -108,7 +114,7 @@
         <section id="preferences" hidden>
           <h2>Настройки</h2>
           <label>Проверять изменения в OBS каждые, с<input type="number" data-key="pollSeconds"></label>
-          <p>От 1 до 604 800 секунд. Чтобы сразу применить новый интервал, обновите источник в OBS.</p>
+          <p>От 1 до 604 800 секунд. Новое значение применится после очередной проверки конфигурации.</p>
           <h3>Конфигурация</h3>
           <div class="row"><button id="import">Импорт JSON</button><input id="file" type="file" accept=".json,application/json" hidden><button id="export">Экспорт JSON</button><button id="reset">Сбросить</button></div>
           <h3>Резервные копии</h3>
@@ -117,7 +123,7 @@
         </section>
       </div>
       <aside class="panel">
-        <div class="row spread"><h2>Предпросмотр</h2><span class="size">500 × 90 px</span></div>
+        <div class="row spread"><h2>Предпросмотр</h2><span class="size" id="previewSize">500 × 90 px</span></div>
         <div class="canvas"><div id="preview"></div></div>
         <div class="row playback">
           <button id="previous" aria-label="Предыдущая надпись">

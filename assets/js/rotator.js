@@ -1,19 +1,29 @@
 "use strict";
 
 const loadedFonts = new Map();
+const loadedFontFaces = new Map();
 let fontSequence = 0;
-function prepareFont(name, file) {
-  if (!name || loadedFonts.has(name)) return;
+function prepareFont(name, file, refresh = false) {
+  if (!name || (loadedFonts.has(name) && !refresh)) return;
+  const oldFamily = loadedFonts.get(name);
+  const oldFace = loadedFontFaces.get(name);
   const family = "RotatorFont" + ++fontSequence;
   loadedFonts.set(name, family);
-  const source = file ? file.arrayBuffer() : Promise.resolve('url("data/fonts/' + encodeURIComponent(name) + '")');
+  const source = file ? file.arrayBuffer() : Promise.resolve('url("data/fonts/' + encodeURIComponent(name) + '?v=' + (window.rotatorFontRevision || 0) + '")');
   source.then(data => new FontFace(family, data).load()).then(face => {
     if (loadedFonts.get(name) !== family) return;
     document.fonts.add(face);
+    if (oldFace) document.fonts.delete(oldFace);
+    loadedFontFaces.set(name, face);
     document.dispatchEvent(new Event("rotatorfont"));
   }).catch(() => {
-    if (loadedFonts.get(name) === family) loadedFonts.delete(name);
+    if (loadedFonts.get(name) === family) {
+      if (oldFamily) loadedFonts.set(name, oldFamily);
+      else loadedFonts.delete(name);
+      document.dispatchEvent(new Event("rotatorfont"));
+    }
     console.warn("Не удалось загрузить шрифт", name);
+    document.dispatchEvent(new CustomEvent("rotatorfonterror", { detail: { name } }));
   });
 }
 
@@ -25,7 +35,15 @@ class Rotator {
     root.innerHTML = '<div class="copy"><div class="eyebrow"></div><div class="headline"></div><div class="subtitle"></div></div>';
     this.copy = root.firstChild;
     [this.eyebrow, this.title, this.subtitle] = this.copy.children;
-    document.addEventListener("rotatorfont", () => this.fit());
+    document.addEventListener("rotatorfont", () => {
+      if (!this.config) return;
+      const queue = this.queue;
+      const index = this.index;
+      this.configure(this.config, this.includeDisabled);
+      this.queue = queue;
+      this.index = index;
+      this.fit();
+    });
   }
 
   stop() {
@@ -36,37 +54,43 @@ class Rotator {
     this.effect = null;
   }
 
-  start(config, play = true, selection = -1) {
+  start(config, play = true, selection = -1, includeDisabled = false, animateFirst = config.animateFirst) {
     this.stop();
-    this.configure(config);
+    this.configure(config, includeDisabled);
     this.index = 0;
     this.playing = play && this.queue.length > 1;
     const selected = config.items[selection];
     if (selected && this.queue.includes(selected)) this.index = this.queue.indexOf(selected);
     this.show(this.queue[this.index]);
-    if (play && config.animateFirst && this.queue.length && config.animation !== "none") {
+    if (play && animateFirst && this.queue.length && config.animation !== "none") {
       this.animate(true, () => this.schedule());
     } else this.schedule();
   }
 
   updateConfig(config) {
     if (!this.playing) {
-      this.start(config);
+      const current = this.queue?.[this.index];
+      const selection = current ? config.items.findIndex(item => item.id === current.id) : -1;
+      this.start(config, true, selection);
       return;
     }
     // Saving again can replace a pending edit or revert it before the transition.
     this.pendingConfig = JSON.stringify(config) === JSON.stringify(this.config) ? null : config;
   }
 
-  configure(config) {
+  configure(config, includeDisabled = this.includeDisabled || false) {
     this.config = config;
-    this.queue = config.items.filter(item => item.enabled && item.title.trim());
+    this.includeDisabled = includeDisabled;
+    this.queue = config.items.filter(item => (includeDisabled || item.enabled) && item.title.trim());
     const opacity = config.backgroundEnabled ? config.backgroundOpacity / 100 : 0;
     this.root.style.backgroundColor = config.backgroundColor + Math.round(opacity * 255).toString(16).padStart(2, "0");
     this.root.style.textAlign = config.textAlign;
+    this.root.style.width = config.width + "px";
+    this.root.style.height = config.height + "px";
     this.eyebrow.style.color = config.accentColor;
     this.title.style.color = config.textColor;
     this.subtitle.style.color = config.mutedColor;
+    this.subtitle.style.textDecoration = config.subtitleUnderline ? "underline" : "none";
     this.title.style.letterSpacing = config.letterSpacing + "px";
     this.title.style.fontWeight = config.titleWeight;
     this.subtitle.style.fontWeight = config.subtitleWeight;
@@ -110,9 +134,10 @@ class Rotator {
     const delay = this.queue[this.index].durationSeconds ?? this.config.intervalSeconds;
     this.timer = setTimeout(() => {
       this.animate(false, () => {
-        if (this.pendingConfig) this.applyPendingConfig();
+        const currentWasRemoved = this.pendingConfig ? this.applyPendingConfig() : false;
         if (!this.queue.length) return this.show(null);
-        this.step(1);
+        if (currentWasRemoved) this.show(this.queue[this.index]);
+        else this.step(1);
         this.animate(true, () => this.schedule());
       });
     }, delay * 1000);
@@ -120,19 +145,27 @@ class Rotator {
 
   applyPendingConfig() {
     const current = this.queue[this.index];
-    const oldPosition = this.config.items.indexOf(current);
-    this.configure(this.pendingConfig);
+    const oldQueue = this.queue;
+    const oldPosition = oldQueue.indexOf(current);
+    const nextConfig = this.pendingConfig;
+    this.configure(nextConfig, this.includeDisabled);
     this.pendingConfig = null;
     this.playing = this.queue.length > 1;
-    // Match the complete previous item first. A title alone is ambiguous when
-    // multiple messages share a heading or messages have been reordered.
-    const sameRow = this.config.items[oldPosition];
-    const matches = item => item.title === current.title &&
-      item.subtitle === current.subtitle &&
-      item.enabled === current.enabled;
-    const candidate = sameRow && matches(sameRow) ? sameRow :
-      this.queue.find(matches);
-    this.index = candidate ? this.queue.indexOf(candidate) : -1;
+    const currentIndex = current ? this.queue.findIndex(item => item.id === current.id) : -1;
+    if (currentIndex >= 0) {
+      this.index = currentIndex;
+      return false;
+    }
+    for (let offset = 1; offset <= oldQueue.length; offset++) {
+      const oldItem = oldQueue[(oldPosition + offset) % oldQueue.length];
+      const successor = oldItem && this.queue.findIndex(item => item.id === oldItem.id);
+      if (successor >= 0) {
+        this.index = successor;
+        return true;
+      }
+    }
+    this.index = 0;
+    return true;
   }
 
   step(delta) {

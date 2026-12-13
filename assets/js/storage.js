@@ -1,6 +1,6 @@
 "use strict";
 
-const folderKey = location.pathname;
+const folderKey = location.host + location.pathname;
 function rememberedFolder(handle) {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open("rotator-directories", 1);
@@ -80,6 +80,16 @@ class ProjectFolder {
     return names.sort().reverse();
   }
 
+  async backupName(prefix) {
+    let timestamp = Date.now();
+    const pattern = new RegExp("^" + prefix + "(\\d{13})\\.json$");
+    for await (const name of this.backups.keys()) {
+      const match = pattern.exec(name);
+      if (match) timestamp = Math.max(timestamp, Number(match[1]) + 1);
+    }
+    return prefix + timestamp + ".json";
+  }
+
   async save(config) {
     const next = JSON.stringify(RotatorConfig.normalize(config), null, 2);
     return this.lock(async () => {
@@ -101,7 +111,7 @@ class ProjectFolder {
         } catch {
           prefix = "damaged-";
         }
-        await writeFile(this.backups, prefix + Date.now() + ".json", previous);
+        await writeFile(this.backups, await this.backupName(prefix), previous);
       }
       await writeFile(this.handle, "config.json", next);
       this.original = next;
