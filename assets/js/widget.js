@@ -5,6 +5,7 @@ let latestConfig;
 let visible = true;
 let pollTimer;
 let request;
+let fontRevision = null;
 
 async function refreshWidget() {
   clearTimeout(pollTimer);
@@ -17,8 +18,11 @@ async function refreshWidget() {
     const config = RotatorConfig.normalize(await response.json());
     if (controller.signal.aborted) return;
     if (JSON.stringify(config) !== JSON.stringify(latestConfig)) {
-      prepareFont(config.titleFont);
-      prepareFont(config.subtitleFont);
+      window.rotatorFontRevision = config.fontRevision;
+      const refreshFonts = fontRevision !== null && fontRevision !== config.fontRevision;
+      prepareFont(config.titleFont, null, refreshFonts);
+      prepareFont(config.subtitleFont, null, refreshFonts);
+      fontRevision = config.fontRevision;
       player.updateConfig(config);
       latestConfig = config;
     }

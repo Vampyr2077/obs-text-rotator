@@ -24,9 +24,12 @@ const preview = new Rotator($("preview"), item => {
 
 function showWarning() {
   $("warning").textContent = $("preview").dataset.clipped === "true"
-    ? "Текст выходит за границы 500 × 90. Уменьшите шрифт или сократите надпись." : "";
+    ? `Текст выходит за границы ${draft.width} × ${draft.height}. Уменьшите шрифт или сократите надпись.` : "";
 }
 document.addEventListener("rotatorfont", showWarning);
+document.addEventListener("rotatorfonterror", event => {
+  $("warning").textContent = `Не удалось загрузить шрифт «${event.detail.name}». Проверьте файл в data/fonts.`;
+});
 
 function message(text, error = false) {
   $("status").textContent = text;
@@ -48,7 +51,11 @@ function updateStatus() {
 }
 
 function updatePreview() {
-  preview.start(draft, false, selected);
+  const wasPlaying = preview.playing;
+  const current = preview.queue?.[preview.index];
+  const currentSelection = current ? draft.items.findIndex(item => item.id === current.id) : selected;
+  preview.start(draft, wasPlaying, currentSelection >= 0 ? currentSelection : selected, true, false);
+  $("previewSize").textContent = `${draft.width} × ${draft.height} px`;
   const multiple = preview.queue.length > 1;
   for (const id of ["play", "previous", "next"]) $(id).disabled = !multiple;
   field("direction").disabled = draft.animation !== "slide";
@@ -68,6 +75,10 @@ function action(text, label, handler) {
   return button;
 }
 
+function newItemId() {
+  return crypto.randomUUID ? crypto.randomUUID() : "item-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+}
+
 function renderList() {
   $("list").replaceChildren();
   $("count").textContent = draft.items.length;
@@ -85,7 +96,14 @@ function renderList() {
       draft.items.splice(index, 1);
       selectItem(index < selected ? selected - 1 : selected);
     });
-    row.append(select, up, down, remove);
+    const duplicate = action("⧉", "Дублировать надпись", () => {
+      if (draft.items.length >= 100) return message("Можно добавить не больше 100 надписей.", true);
+      const copy = structuredClone(item);
+      copy.id = newItemId();
+      draft.items.splice(index + 1, 0, copy);
+      selectItem(index + 1);
+    });
+    row.append(select, up, down, duplicate, remove);
     $("list").append(row);
   });
 }
@@ -143,23 +161,33 @@ for (const input of controls) {
   const key = input.dataset.key;
   if (input.type === "number") {
     [input.min, input.max] = RotatorConfig.limits[key];
-    input.step = "any";
+    input.step = ["width", "height"].includes(key) ? "1" : "any";
     input.required = true;
   }
-  input.addEventListener("input", () => {
+  const commitControl = () => {
     if (input.type === "number" || input.type === "range") draft[key] = input.valueAsNumber;
     else if (input.type === "checkbox") draft[key] = input.checked;
     else if (key === "autoFit") draft[key] = input.value === "true";
     else draft[key] = input.value;
     if (input.validity.valid) updatePreview();
-    else updateStatus();
-  });
+    else {
+      updateStatus();
+      message(`Проверьте введённое значение поля «${key}».`, true);
+    }
+  };
+  if (input.tagName === "SELECT") input.addEventListener("change", commitControl);
+  else input.addEventListener("input", commitControl);
 }
 
 for (const key of ["title", "subtitle", "enabled", "durationSeconds"]) {
   const input = $(key);
   input.oninput = () => {
     const item = draft.items[selected];
+    if (key === "durationSeconds" && input.value !== "" && !input.validity.valid) {
+      updateStatus();
+      message("Длительность должна быть от 1 до 3600 секунд.", true);
+      return;
+    }
     if (key === "enabled") item.enabled = input.checked;
     else if (key === "durationSeconds") item.durationSeconds = input.value === "" ? null : input.valueAsNumber;
     else item[key] = input.value;
@@ -169,7 +197,8 @@ for (const key of ["title", "subtitle", "enabled", "durationSeconds"]) {
 }
 
 $("add").onclick = () => {
-  draft.items.push({ title: "Новая надпись", subtitle: "", enabled: true, durationSeconds: null });
+  if (draft.items.length >= 100) return message("Можно добавить не больше 100 надписей.", true);
+  draft.items.push({ id: newItemId(), title: "Новая надпись", subtitle: "", enabled: true, durationSeconds: null });
   selectItem(draft.items.length - 1);
   $("title").select();
 };
@@ -181,7 +210,7 @@ $("play").onclick = () => {
   if (preview.playing) {
     preview.stop();
     preview.show(preview.queue[preview.index]);
-  } else preview.start(draft, true, draft.items.indexOf(preview.queue[preview.index]));
+  } else preview.start(draft, true, draft.items.findIndex(item => item.id === preview.queue[preview.index]?.id), true);
 };
 for (const [id, delta] of [["previous", -1], ["next", 1]]) {
   $(id).onclick = () => {
@@ -205,6 +234,8 @@ async function scanResources() {
     if (face.family.startsWith("RotatorFont")) document.fonts.delete(face);
   }
   loadedFonts.clear();
+  loadedFontFaces.clear();
+  window.rotatorFontRevision = draft.fontRevision;
   resources = fonts.map(file => file.name).sort();
   $("fontList").replaceChildren();
   $("iconList").replaceChildren();
@@ -301,10 +332,15 @@ $("copyPath").onclick = async () => {
     $("setupMessage").textContent = "Нажмите Ctrl+C, чтобы скопировать выделенный путь.";
   }
 };
-$("scan").onclick = () => scanResources().catch(error => message(error.message, true));
+$("scan").onclick = () => {
+  draft.fontRevision = Math.max(Date.now(), draft.fontRevision + 1);
+  updateStatus();
+  scanResources().catch(error => message("Не удалось обновить ресурсы: " + error.message, true));
+};
 
 $("save").onclick = async () => {
-  const invalid = controls.find(input => !input.validity.valid);
+  const invalid = controls.find(input => !input.validity.valid) ||
+    ($("durationSeconds").value !== "" && !$("durationSeconds").validity.valid ? $("durationSeconds") : null);
   if (invalid) {
     openTab(invalid.closest("section").id);
     invalid.reportValidity();
@@ -370,8 +406,11 @@ window.addEventListener("beforeunload", event => {
 });
 
 async function initialize() {
-  const path = decodeURIComponent(new URL("data", location.href).pathname);
-  $("path").value = /^\/[a-z]:\//i.test(path) ? path.slice(1).replaceAll("/", "\\") : path;
+  const dataURL = new URL("data/", location.href);
+  const path = decodeURIComponent(dataURL.pathname);
+  $("path").value = dataURL.hostname
+    ? "\\\\" + dataURL.hostname + path.replaceAll("/", "\\")
+    : /^\/[a-z]:\//i.test(path) ? path.slice(1).replaceAll("/", "\\") : path;
   loadDraft(saved);
   if (!window.showDirectoryPicker) {
     $("choose").disabled = true;

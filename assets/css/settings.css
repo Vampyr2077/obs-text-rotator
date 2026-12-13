@@ -108,12 +108,15 @@ aside { position: sticky; top: 16px; }
 .item .select { text-align: left; flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .item .off { color: #a4a4b3; text-decoration: line-through; }
 .item button:not(.select) { color: #c5c6d6; font-size: 17px; }
+.item button[aria-label="Дублировать надпись"] { font-size: 15px; }
 .canvas {
   margin: 20px 0 14px;
   padding: 26px 0;
   display: grid;
-  justify-items: center;
-  overflow-x: auto;
+  justify-items: start;
+  overflow: auto;
+  max-width: 100%;
+  min-width: 0;
   background: repeating-conic-gradient(#282933 0 25%, #22232c 0 50%) 0 0 / 20px 20px;
   border-radius: 8px;
 }
