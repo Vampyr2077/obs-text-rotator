@@ -63,6 +63,7 @@ function updatePreview() {
   field("subtitleFont").disabled = !draft.separateSubtitleFont;
   $("durationSeconds").placeholder = "Общий · " + draft.intervalSeconds;
   updateStatus();
+  document.dispatchEvent(new Event("draftchanged"));
 }
 
 function action(text, label, handler) {
@@ -154,6 +155,8 @@ function openTab(id) {
     button.setAttribute("aria-pressed", active);
     $(button.dataset.tab).hidden = !active;
   }
+  $("rotatorPane").hidden = id === "bar";
+  $("barPane").hidden = id !== "bar";
 }
 
 for (const tab of document.querySelectorAll("[data-tab]")) tab.onclick = () => openTab(tab.dataset.tab);
@@ -161,7 +164,7 @@ for (const input of controls) {
   const key = input.dataset.key;
   if (input.type === "number") {
     [input.min, input.max] = RotatorConfig.limits[key];
-    input.step = ["width", "height"].includes(key) ? "1" : "any";
+    input.step = /^(width|height|bar(Width|Height|Radius|Glow))$/.test(key) ? "1" : "any";
     input.required = true;
   }
   const commitControl = () => {
