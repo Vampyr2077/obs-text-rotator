@@ -147,7 +147,7 @@ function refreshAllColors() {
         hsl = hexToHsl(input.value);
         planeSaturation = 0;
         document.getElementById("colorName").textContent = input.getAttribute("aria-label");
-        opacityRow.hidden = input.dataset.key !== "backgroundColor";
+        opacityRow.hidden = !input.closest("[data-background]");
         renderColor();
         colorPopup.showPopover({ source: button });
         placeColorPopup();
@@ -159,4 +159,4 @@ function refreshAllColors() {
   }
 }
 window.addEventListener("resize", placeColorPopup);
-window.addEventListener("scroll", placeColorPopup);
+document.querySelector(".editor-scroll").addEventListener("scroll", placeColorPopup);
