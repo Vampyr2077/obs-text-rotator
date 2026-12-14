@@ -1,15 +1,34 @@
 .rotator {
+  position: relative;
+  isolation: isolate;
   width: 500px;
   height: 90px;
   box-sizing: border-box;
   overflow: hidden;
   padding: 3px 8px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: center;
   font-family: "Segoe UI", Arial, sans-serif;
   text-shadow: 0 1px 3px #0009;
 }
+.rotator::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background: var(--panel-fill, transparent);
+  box-shadow: var(--panel-edge, none);
+  opacity: var(--panel-opacity, 0);
+}
+.rotator .content { display: flex; align-items: center; width: max-content; max-width: 100%; }
+.rotator .icon-frame { flex: none; mask: none right center / contain no-repeat; }
+.rotator .icon-frame:has(img[hidden]) { display: none; }
+.rotator .icon-frame img { display: block; object-fit: contain; object-position: right center; }
 .rotator .copy { min-width: 0; }
+.rotator .headline { position: relative; }
 .rotator .copy > div {
   white-space: nowrap;
   overflow: hidden;
