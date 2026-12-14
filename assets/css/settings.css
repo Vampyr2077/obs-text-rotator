@@ -127,7 +127,10 @@ aside { position: sticky; top: 16px; }
 #fields { border-top: 1px solid var(--line); padding-top: 18px; }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 16px; }
 #backgroundSettings, [data-background] { display: grid; gap: 14px; }
-#backgroundSettings { padding-left: 16px; border-left: 2px solid var(--line); }
+#appearance .advanced summary { min-height: 44px; padding-block: 10px; }
+#appearance .advanced > div { padding-top: 6px; padding-bottom: 14px; }
+#appearance { gap: 5px; }
+#appearance h2 { margin-bottom: 12px; }
 #backgroundSettings label:has(input[type=range]) {
   grid-column: 1 / -1;
   grid-template-columns: 1fr auto;
@@ -319,3 +322,9 @@ footer .row { justify-content: flex-end; }
   .panel, #setup { padding: 14px; }
   nav { gap: 15px; }
 }
+
+textarea { width: 100%; padding: 9px 13px; font: 12px/1.45 Consolas, "Segoe UI Mono", monospace; color: inherit; border: 1px solid #40414e; border-radius: 8px; background: #15161d; resize: vertical; }
+#barStage { width: 100%; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: repeating-conic-gradient(#191a21 0 25%, #20212a 0 50%) 0 0 / 20px 20px; }
+#barFrame { display: block; border: 0; transform-origin: 0 0; background: transparent; }
+#barPane { display: grid; gap: 12px; }
+#barPane label { display: grid; gap: 6px; }

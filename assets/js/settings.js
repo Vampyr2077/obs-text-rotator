@@ -86,6 +86,7 @@ function updatePreview(index = draft.items.indexOf(preview.queue?.[preview.index
     slider.nextElementSibling.value = slider.value + (slider.dataset.key === "gradientAngle" ? "°" : "%");
   }
   updateStatus();
+  document.dispatchEvent(new Event("draftchanged"));
 }
 
 $("backgroundAlpha").oninput = event => {
@@ -213,6 +214,7 @@ function loadDraft(config) {
   for (const input of controls) {
     const value = draft[input.dataset.key];
     if (input.type === "checkbox") input.checked = value;
+    else if (input.dataset.key === "backgroundType" && !draft.backgroundEnabled) input.value = "none";
     else input.value = value;
   }
   renderResourceLists();
@@ -225,6 +227,13 @@ function openTab(id) {
     button.setAttribute("aria-pressed", active);
     $(button.dataset.tab).hidden = !active;
   }
+  const returning = $("rotatorPane").hidden && id !== "bar";
+  $("rotatorPane").hidden = id === "bar";
+  $("barPane").hidden = id !== "bar";
+  if (returning) {
+    preview.fit();
+    showWarning();
+  }
 }
 
 for (const tab of document.querySelectorAll("[data-tab]")) tab.onclick = () => openTab(tab.dataset.tab);
@@ -232,13 +241,18 @@ for (const input of controls) {
   const key = input.dataset.key;
   if (input.type === "number") {
     [input.min, input.max] = RotatorConfig.limits[key];
-    input.step = ["width", "height"].includes(key) ? "1" : "any";
+    input.step = /^(width|height|bar(Width|Height|Radius|Glow))$/.test(key) ? "1" : "any";
     input.required = true;
   }
   const commitControl = () => {
     if (input.type === "number" || input.type === "range") draft[key] = input.valueAsNumber;
     else if (input.type === "checkbox") draft[key] = input.checked;
     else if (key === "autoFit") draft[key] = input.value === "true";
+    else if (key === "backgroundType") {
+      // Keep the last style in JSON even when the background is turned off.
+      draft.backgroundEnabled = input.value !== "none";
+      if (draft.backgroundEnabled) draft.backgroundType = input.value;
+    }
     else draft[key] = input.value;
     if (input.validity.valid) updatePreview();
     else {
