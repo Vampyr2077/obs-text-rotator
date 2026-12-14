@@ -15,6 +15,10 @@ const RotatorConfig = (() => {
     fadeColor: "#0b1229", fadeDirection: "both", fadeWidth: 28,
     titleFont: "", subtitleFont: "", separateSubtitleFont: false,
     titleSize: 32, subtitleSize: 16, titleWeight: 600, subtitleWeight: 400, letterSpacing: 0, lineGap: 0,
+    barShape: "rounded", barFill: "horizontal", barWidth: 360, barHeight: 36, barRadius: 12, barGlow: 0,
+    barTrackColor: "#2a2433", barFillColor: "#d8b982", barFillEndColor: "#b8935a", barTextColor: "#f5e8d0",
+    barFontFamily: "", barEmbedFont: false, barTextInside: false,
+    barTrackSel: ".progress-track", barFillSel: ".progress-fill", barTextSel: ".progress-text",
     items: [
       { id: "welcome", title: "Добро пожаловать на стрим", subtitle: "Приятного просмотра!", enabled: true },
       { id: "updates", title: "Следите за обновлениями", subtitle: "Новости и важные объявления", enabled: true },
@@ -22,6 +26,7 @@ const RotatorConfig = (() => {
     ]
   };
   const limits = {
+    barWidth: [20, 1920], barHeight: [8, 1080], barRadius: [0, 500], barGlow: [0, 40],
     pollSeconds: [1, 604800], intervalSeconds: [1, 3600], motionDurationMs: [100, 3000],
     width: [100, 3840], height: [52, 2160], fontRevision: [0, Number.MAX_SAFE_INTEGER], iconGap: [0, 200],
     cornerRadius: [0, 1080], paddingX: [0, 1900], paddingY: [0, 1068],
@@ -30,6 +35,7 @@ const RotatorConfig = (() => {
     titleWeight: [100, 900], subtitleWeight: [100, 900], letterSpacing: [-3, 15], lineGap: [0, 100]
   };
   const choices = {
+    barShape: ["rounded", "pill", "bar", "tree"], barFill: ["horizontal", "vertical"],
     backgroundType: ["solid", "gradient", "glass", "fade"],
     fadeDirection: ["both", "left", "right"],
     iconMode: ["original", "title", "custom"],
@@ -52,7 +58,7 @@ const RotatorConfig = (() => {
       const value = raw[key] ?? fallback;
       if (typeof value !== typeof fallback ||
           (limits[key] && (!Number.isFinite(value) || value < limits[key][0] || value > limits[key][1])) ||
-          (["width", "height", "fontRevision"].includes(key) && !Number.isSafeInteger(value)) ||
+          (["width", "height", "fontRevision", "barWidth", "barHeight", "barRadius", "barGlow"].includes(key) && !Number.isSafeInteger(value)) ||
           (choices[key] && !choices[key].includes(value)) ||
           (key.endsWith("Color") && !/^#[0-9a-f]{6}$/i.test(value))) {
         throw Error("Некорректное значение поля " + key);
@@ -61,6 +67,9 @@ const RotatorConfig = (() => {
     }
     for (const key of ["titleFont", "subtitleFont"]) {
       if (!/^[^/\\]+\.(ttf|woff2?|otf)$/i.test(result[key])) result[key] = "";
+    }
+    for (const key of ["barTrackSel", "barFillSel", "barTextSel", "barFontFamily"]) {
+      if (result[key].length > 200 || /[{};<>\\]/.test(result[key])) throw Error("Недопустимые символы в поле " + key);
     }
     result.iconNames = {};
     for (const [file, name] of Object.entries(raw.iconNames ?? {})) {

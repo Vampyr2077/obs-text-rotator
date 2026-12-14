@@ -12,6 +12,7 @@
   <script defer src="assets/js/color-picker.js"></script>
   <script defer src="assets/js/download.js"></script>
   <script defer src="assets/js/settings.js"></script>
+  <script defer src="assets/js/bar.js"></script>
 </head>
 <body>
 <div class="editor-scroll">
@@ -28,9 +29,10 @@
     </section>
     <nav aria-label="Разделы редактора">
       <button data-tab="messages" aria-pressed="true">Надписи</button>
-      <button data-tab="rotation">Ротация</button>
+      <button data-tab="rotation">Переходы</button>
       <button data-tab="appearance">Оформление</button>
       <button data-tab="fonts">Шрифты</button>
+      <button data-tab="bar">Донат-полоска</button>
       <button data-tab="resources">Ресурсы</button>
       <button data-tab="preferences">Настройки</button>
     </nav>
@@ -64,9 +66,8 @@
           </div>
         </section>
         <section id="rotation" hidden>
-          <h2>Ротация</h2>
+          <h2>Переходы</h2>
           <label>Общий интервал, с<input type="number" data-key="intervalSeconds"></label>
-          <h3>Переходы</h3>
           <div class="pair">
             <label>Анимация<select data-key="animation"><option value="slide">Слайд</option><option value="fade">Затухание</option><option value="zoom">Увеличение</option><option value="none">Без анимации</option></select></label>
             <label>Направление<select data-key="direction"><option value="horizontal">Горизонтально</option><option value="vertical">Вертикально</option></select></label>
@@ -83,61 +84,81 @@
         </section>
         <section id="appearance" hidden>
           <h2>Оформление</h2>
-          <label>Выравнивание<select data-key="textAlign"><option value="left">Слева</option><option value="center">По центру</option><option value="right">Справа</option></select></label>
-          <label>Отступ текста от иконки по умолчанию, px<input type="number" data-key="iconGap"></label>
-          <div class="pair">
-            <label>Окраска иконок<select data-key="iconMode">
-              <option value="original">Оригинал</option>
-              <option value="title">Цвет заголовка</option>
-              <option value="custom">Свой цвет</option>
-            </select></label>
-            <div id="defaultSwatch">Свой цвет<input type="color" data-key="iconColor" aria-label="Цвет иконок по умолчанию"></div>
-          </div>
-          <div class="pair">
-            <div>Заголовок<input aria-label="Цвет заголовка" type="color" data-key="textColor"></div>
-            <div>Подзаголовок<input aria-label="Цвет подзаголовка" type="color" data-key="mutedColor"></div>
-            <div>Акцент<input aria-label="Цвет акцента" type="color" data-key="accentColor"></div>
-          </div>
-          <label class="check"><input type="checkbox" data-key="backgroundEnabled">Показывать фон</label>
-          <div id="backgroundSettings" hidden>
-            <label>Тип фона<select data-key="backgroundType">
-              <option value="solid">Однотонный</option>
-              <option value="gradient">Градиент</option>
-              <option value="glass">Матовое стекло</option>
-              <option value="fade">Затухание к краям</option>
-            </select></label>
-            <div data-background="solid">
-              <div>Цвет фона<input aria-label="Цвет фона" type="color" data-key="backgroundColor"></div>
-            </div>
-            <div data-background="gradient" hidden>
+          <details class="advanced" open>
+            <summary>Текст и цвета</summary>
+            <div>
+              <label>Выравнивание<select data-key="textAlign"><option value="left">Слева</option><option value="center">По центру</option><option value="right">Справа</option></select></label>
               <div class="pair">
-                <div>Начало<input aria-label="Начало градиента" type="color" data-key="gradientStartColor"></div>
-                <div>Конец<input aria-label="Конец градиента" type="color" data-key="gradientEndColor"></div>
+                <div>Заголовок<input aria-label="Цвет заголовка" type="color" data-key="textColor"></div>
+                <div>Подзаголовок<input aria-label="Цвет подзаголовка" type="color" data-key="mutedColor"></div>
+                <div>Акцент<input aria-label="Цвет акцента" type="color" data-key="accentColor"></div>
               </div>
-              <label>Угол градиента<input type="range" min="0" max="360" data-key="gradientAngle"><output></output></label>
             </div>
-            <div data-background="glass" hidden>
-              <div>Оттенок стекла<input aria-label="Оттенок стекла" type="color" data-key="glassColor"></div>
-              <label>Яркость блика<input type="range" data-key="glassShine"><output></output></label>
-              <label>Яркость обводки<input type="range" data-key="glassBorder"><output></output></label>
-              <p>Имитация стекла без размытия сцены OBS.</p>
+          </details>
+          <details class="advanced">
+            <summary>Иконки</summary>
+            <div>
+              <label>Отступ текста от иконки по умолчанию, px<input type="number" data-key="iconGap"></label>
+              <div class="pair">
+                <label>Окраска иконок<select data-key="iconMode">
+                  <option value="original">Оригинал</option>
+                  <option value="title">Цвет заголовка</option>
+                  <option value="custom">Свой цвет</option>
+                </select></label>
+                <div id="defaultSwatch">Свой цвет<input type="color" data-key="iconColor" aria-label="Цвет иконок по умолчанию"></div>
+              </div>
             </div>
-            <div data-background="fade" class="pair" hidden>
-              <div>Цвет фона<input aria-label="Цвет затухающего фона" type="color" data-key="fadeColor"></div>
-              <label>Затухание<select data-key="fadeDirection">
-                <option value="both">С обеих сторон</option>
-                <option value="left">Слева</option>
-                <option value="right">Справа</option>
+          </details>
+          <details class="advanced">
+            <summary>Фон</summary>
+            <div>
+              <label>Тип фона<select data-key="backgroundType">
+                <option value="none">Отсутствует</option>
+                <option value="solid">Однотонный</option>
+                <option value="gradient">Градиент</option>
+                <option value="glass">Матовое стекло</option>
+                <option value="fade">Затухание к краям</option>
               </select></label>
-              <label>Ширина затухания<input type="range" max="50" data-key="fadeWidth"><output></output></label>
+              <div id="backgroundSettings" hidden>
+                <div data-background="solid">
+                  <div>Цвет фона<input aria-label="Цвет фона" type="color" data-key="backgroundColor"></div>
+                </div>
+                <div data-background="gradient" hidden>
+                  <div class="pair">
+                    <div>Начало<input aria-label="Начало градиента" type="color" data-key="gradientStartColor"></div>
+                    <div>Конец<input aria-label="Конец градиента" type="color" data-key="gradientEndColor"></div>
+                  </div>
+                  <label>Угол градиента<input type="range" min="0" max="360" data-key="gradientAngle"><output></output></label>
+                </div>
+                <div data-background="glass" hidden>
+                  <div>Оттенок стекла<input aria-label="Оттенок стекла" type="color" data-key="glassColor"></div>
+                  <label>Яркость блика<input type="range" data-key="glassShine"><output></output></label>
+                  <label>Яркость обводки<input type="range" data-key="glassBorder"><output></output></label>
+                  <p>Имитация стекла без размытия сцены OBS.</p>
+                </div>
+                <div data-background="fade" class="pair" hidden>
+                  <div>Цвет фона<input aria-label="Цвет затухающего фона" type="color" data-key="fadeColor"></div>
+                  <label>Затухание<select data-key="fadeDirection">
+                    <option value="both">С обеих сторон</option>
+                    <option value="left">Слева</option>
+                    <option value="right">Справа</option>
+                  </select></label>
+                  <label>Ширина затухания<input type="range" max="50" data-key="fadeWidth"><output></output></label>
+                </div>
+                <label>Непрозрачность фона<input type="range" id="backgroundAlpha"><output></output></label>
+              </div>
             </div>
-            <label>Непрозрачность фона<input type="range" id="backgroundAlpha"><output></output></label>
-          </div>
-          <label>Скругление углов, px<input type="number" data-key="cornerRadius"></label>
-          <div class="pair">
-            <label>Отступ по бокам, px<input type="number" data-key="paddingX"></label>
-            <label>Отступ сверху и снизу, px<input type="number" data-key="paddingY"></label>
-          </div>
+          </details>
+          <details class="advanced">
+            <summary>Скругление и отступы</summary>
+            <div>
+              <label>Скругление углов, px<input type="number" data-key="cornerRadius"></label>
+              <div class="pair">
+                <label>Отступ по бокам, px<input type="number" data-key="paddingX"></label>
+                <label>Отступ сверху и снизу, px<input type="number" data-key="paddingY"></label>
+              </div>
+            </div>
+          </details>
           <details class="advanced">
             <summary>Расширенные настройки</summary>
             <div>
@@ -186,6 +207,37 @@
             </div>
           </details>
         </section>
+        <section id="bar" hidden>
+          <h2>Донат-полоска</h2>
+          <p>Генератор CSS для виджета цели DonationAlerts. Готовый код вставьте в «Пользовательский CSS» источника в OBS.</p>
+          <div class="pair">
+            <label>Форма<select data-key="barShape"><option value="rounded">Скруглённая</option><option value="pill">Капсула</option><option value="bar">Прямоугольник</option><option value="tree">Ёлка</option></select></label>
+            <label>Заливка<select data-key="barFill"><option value="horizontal">Слева направо</option><option value="vertical">Снизу вверх</option></select></label>
+          </div>
+          <div class="pair">
+            <label>Ширина, px<input type="number" data-key="barWidth"></label>
+            <label>Высота, px<input type="number" data-key="barHeight"></label>
+            <label>Скругление, px<input type="number" data-key="barRadius"></label>
+            <label>Свечение, px<input type="number" data-key="barGlow"></label>
+          </div>
+          <div class="pair">
+            <label>Фон полоски<input aria-label="Цвет фона полоски" type="color" data-key="barTrackColor"></label>
+            <label>Заливка<input aria-label="Цвет заливки" type="color" data-key="barFillColor"></label>
+            <label>Конец градиента<input aria-label="Цвет конца градиента" type="color" data-key="barFillEndColor"></label>
+            <label>Текст<input aria-label="Цвет текста полоски" type="color" data-key="barTextColor"></label>
+          </div>
+          <button type="button" id="barFromRotator">Взять цвета и шрифт ротатора</button>
+          <label>Шрифт, установленный в системе<input data-key="barFontFamily" maxlength="200" placeholder="Например, Montserrat"></label>
+          <label class="check"><input type="checkbox" data-key="barEmbedFont">Встроить шрифт заголовка ротатора в CSS</label>
+          <p id="barFontNote"></p>
+          <label class="check"><input type="checkbox" data-key="barTextInside">Текст лежит внутри полоски</label>
+          <h3>Разметка виджета</h3>
+          <label>Селектор полоски<input data-key="barTrackSel" maxlength="200"></label>
+          <label>Селектор заливки<input data-key="barFillSel" maxlength="200"></label>
+          <label>Селектор текста<input data-key="barTextSel" maxlength="200"></label>
+          <label>HTML-дамп виджета для предпросмотра (необязательно)<textarea id="barMarkup" rows="5" spellcheck="false" placeholder="Вставьте разметку виджета цели. Хранится только в этом браузере."></textarea></label>
+          <button type="button" id="barMarkupClear">Вернуть пример</button>
+        </section>
         <section id="resources" hidden>
           <div class="row spread"><h2>Ресурсы</h2><button id="scan">Обновить</button></div>
           <p id="pendingResources" hidden></p>
@@ -211,7 +263,7 @@
           <div id="history"></div>
         </section>
       </div>
-      <aside class="panel">
+      <aside class="panel" id="rotatorPane">
         <div class="row spread"><h2>Предпросмотр</h2><span class="size" id="previewSize">500 × 90 px</span></div>
         <div class="canvas"><div id="preview"></div></div>
         <div class="row playback">
@@ -233,6 +285,15 @@
           <span id="position"></span>
         </div>
         <p id="warning" role="status"></p>
+      </aside>
+      <aside class="panel" id="barPane" hidden>
+        <div class="row spread"><h2>Предпросмотр полоски</h2><span class="size" id="barSize"></span></div>
+        <div id="barStage"><iframe id="barFrame" title="Предпросмотр донат-полоски" sandbox="allow-same-origin"></iframe></div>
+        <label>Заполнено, %<input type="range" id="barPercent" min="0" max="100" value="62"><output id="barPercentOut">62</output></label>
+        <label>Пример текста<select id="barSample"><option value="short">Короткий</option><option value="long">Длинный</option></select></label>
+        <h3>CSS для OBS</h3>
+        <textarea id="barCss" rows="9" readonly spellcheck="false"></textarea>
+        <div class="row"><button class="primary" id="barCopy">Скопировать CSS</button><span id="barCopyStatus" role="status"></span></div>
       </aside>
     </div>
   </main>
