@@ -12,7 +12,8 @@ let selected = 0;
 let busy = false;
 let recovery = false;
 let resources = [];
-let iconURLs = [];
+let iconURLs = new Map();
+window.rotatorIconURLs = iconURLs;
 
 const preview = new Rotator($("preview"), item => {
   const index = draft.items.indexOf(item);
@@ -123,8 +124,38 @@ function selectItem(index) {
   $("subtitle").value = item?.subtitle ?? "";
   $("durationSeconds").value = item?.durationSeconds ?? "";
   $("enabled").checked = item?.enabled ?? false;
+  $("iconGap").value = item?.iconGap ?? draft.iconGap;
+  $("iconMode").value = item?.iconMode ?? "";
+  $("iconColor").value = item?.iconColor ?? draft.iconColor;
+  renderIcons();
   renderList();
-  updatePreview();
+  updatePreview(selected);
+}
+
+function renderIcons() {
+  const name = draft.items[selected]?.icon || "";
+  const select = $("icon");
+  for (const option of [...select.options]) option.remove();
+  select.add(new Option("Без иконки", ""));
+  const label = file => draft.iconNames[file] || file;
+  const files = [...iconURLs.keys()].sort((a, b) => label(a).localeCompare(label(b), "ru"));
+  const counts = new Map();
+  for (const file of files) counts.set(label(file), (counts.get(label(file)) || 0) + 1);
+  for (const file of files) {
+    const title = label(file);
+    const duplicate = counts.get(title) > 1;
+    const option = new Option(duplicate ? title + " · " + file : title, file);
+    option.title = file;
+    if (!/\.webm$/i.test(file)) {
+      const thumb = new Image();
+      thumb.alt = "";
+      thumb.src = iconURLs.get(file);
+      option.prepend(thumb);
+    }
+    select.add(option);
+  }
+  if (name && !iconURLs.has(name)) select.add(new Option("Файл отсутствует · " + label(name), name));
+  select.value = name;
 }
 
 function renderFonts() {
@@ -199,6 +230,28 @@ for (const key of ["title", "subtitle", "enabled", "durationSeconds"]) {
   };
 }
 
+for (const [id, key] of [["icon", "icon"], ["iconGap", "iconGap"], ["iconMode", "iconMode"], ["iconColor", "iconColor"]]) {
+  $(id).addEventListener(id === "icon" || id === "iconMode" ? "change" : "input", () => {
+    const item = draft.items[selected];
+    if (!item) return;
+    const input = $(id);
+    if (key === "icon") {
+      if (input.value) item.icon = input.value;
+      else delete item.icon;
+    } else if (key === "iconMode") {
+      if (input.value) item.iconMode = input.value;
+      else delete item.iconMode;
+    } else if (input.validity.valid && (key !== "iconGap" || (input.valueAsNumber >= 0 && input.valueAsNumber <= 200))) {
+      item[key] = key === "iconGap" ? input.valueAsNumber : input.value;
+    } else {
+      updateStatus();
+      message(key === "iconGap" ? "Отступ должен быть от 0 до 200 px." : "Проверьте значение цвета иконки.", true);
+      return;
+    }
+    updatePreview();
+  });
+}
+
 $("add").onclick = () => {
   if (draft.items.length >= 100) return message("Можно добавить не больше 100 надписей.", true);
   draft.items.push({ id: newItemId(), title: "Новая надпись", subtitle: "", enabled: true, durationSeconds: null });
@@ -229,10 +282,11 @@ async function scanResources() {
     if (entry.kind === "file" && /\.(woff2?|otf|ttf)$/i.test(entry.name)) fonts.push(await entry.getFile());
   }
   for await (const entry of project.icons.values()) {
-    if (entry.kind === "file" && /\.(png|svg|webp)$/i.test(entry.name)) icons.push(await entry.getFile());
+    if (entry.kind === "file" && /\.(png|svg|webp|gif|webm)$/i.test(entry.name)) icons.push(await entry.getFile());
   }
-  for (const url of iconURLs) URL.revokeObjectURL(url);
-  iconURLs = [];
+  for (const url of iconURLs.values()) URL.revokeObjectURL(url);
+  iconURLs = new Map();
+  window.rotatorIconURLs = iconURLs;
   for (const face of document.fonts) {
     if (face.family.startsWith("RotatorFont")) document.fonts.delete(face);
   }
@@ -250,16 +304,37 @@ async function scanResources() {
     $("fontList").append(line);
   }
   for (const file of icons) {
+    const url = URL.createObjectURL(file);
+    iconURLs.set(file.name, url);
     const row = document.createElement("div");
     row.className = "row";
-    const image = new Image();
-    image.alt = "";
-    image.src = URL.createObjectURL(file);
-    iconURLs.push(image.src);
-    row.append(image, file.name);
+    const image = /\.webm$/i.test(file.name) ? document.createElement("video") : new Image();
+    image.setAttribute("aria-hidden", "true");
+    image.src = url;
+    if (image instanceof HTMLVideoElement) {
+      image.muted = true;
+      image.loop = true;
+      image.autoplay = true;
+      image.playsInline = true;
+    }
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    input.maxLength = 80;
+    input.placeholder = "Название иконки";
+    input.value = draft.iconNames[file.name] || "";
+    input.oninput = () => {
+      const name = input.value.trim();
+      if (name) draft.iconNames[file.name] = name;
+      else delete draft.iconNames[file.name];
+      renderIcons();
+      updateStatus();
+    };
+    label.append(file.name, input);
+    row.append(image, label);
     $("iconList").append(row);
   }
   renderFonts();
+  renderIcons();
   updatePreview();
 }
 
@@ -335,6 +410,51 @@ $("copyPath").onclick = async () => {
     $("setupMessage").textContent = "Нажмите Ctrl+C, чтобы скопировать выделенный путь.";
   }
 };
+const downloadDialog = $("download");
+for (const button of document.querySelectorAll("[data-download]")) {
+  button.onclick = () => {
+    const fonts = button.dataset.download === "fonts";
+    downloadDialog.dataset.kind = button.dataset.download;
+    $("downloadTitle").textContent = button.textContent;
+    $("downloadLabel").textContent = fonts ? "Ссылка на шрифт в Google Fonts" : "Прямая ссылка на PNG, SVG, WebP, GIF или WebM";
+    $("downloadUrl").placeholder = fonts ? "https://fonts.google.com/specimen/Roboto" : "https://example.com/icon.gif";
+    $("downloadUrl").value = "";
+    $("downloadNameRow").hidden = fonts;
+    $("downloadName").value = "";
+    $("downloadStatus").textContent = "";
+    downloadDialog.showModal();
+  };
+}
+$("cancelDownload").onclick = () => downloadDialog.close();
+downloadDialog.oncancel = event => { if (busy) event.preventDefault(); };
+$("downloadForm").onsubmit = async event => {
+  event.preventDefault();
+  if (busy) return;
+  const form = event.currentTarget;
+  const status = $("downloadStatus");
+  status.textContent = "Загружаем и проверяем файл…";
+  lockEditor(true);
+  for (const control of form.elements) control.disabled = true;
+  let filename;
+  try {
+    filename = await downloadResource(downloadDialog.dataset.kind, $("downloadUrl").value, AbortSignal.timeout(30000));
+    const name = $("downloadName").value.trim();
+    if (downloadDialog.dataset.kind === "icons" && name) draft.iconNames[filename] = name;
+    await scanResources();
+    status.textContent = "";
+    downloadDialog.close();
+  } catch (error) {
+    status.textContent = filename ? "Файл сохранён. Обновите список на вкладке «Ресурсы»."
+      : error.name === "TimeoutError" ? "Сервер не ответил за 30 секунд."
+      : error instanceof TypeError ? "Проверьте ссылку и подключение. Если сайт запрещает загрузку из браузера (CORS), добавьте файл вручную."
+      : error.message;
+  } finally {
+    for (const control of form.elements) control.disabled = false;
+    lockEditor(false);
+    if (!downloadDialog.open) message("Загружено · " + filename + (dirty() ? " · Есть несохранённые изменения" : ""));
+  }
+};
+
 $("scan").onclick = () => {
   draft.fontRevision = Math.max(Date.now(), draft.fontRevision + 1);
   updateStatus();

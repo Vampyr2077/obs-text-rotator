@@ -17,6 +17,8 @@ class FakeElement {
     this.dataset = {};
     this.children = [];
     this.classList = { add() {}, remove() {} };
+    this.hidden = false;
+    this.paused = true;
     this.clientWidth = 500;
     this.clientHeight = 90;
     this.scrollWidth = 0;
@@ -24,10 +26,29 @@ class FakeElement {
     this.textContent = "";
   }
 
+  get firstChild() { return this.children[0]; }
+  set firstChild(value) { this.children[0] = value; }
+  dispatchEvent() {}
+
   set innerHTML(_html) {
-    this.firstChild = new FakeElement();
-    this.firstChild.children = [new FakeElement(), new FakeElement(), new FakeElement()];
+    const content = new FakeElement();
+    const frame = new FakeElement();
+    const image = new FakeElement();
+    const video = new FakeElement();
+    video.pause = () => { video.paused = true; };
+    video.play = async () => { video.paused = false; };
+    video.load = () => {};
+    frame.children = [image, video];
+    const copy = new FakeElement();
+    copy.children = [new FakeElement(), new FakeElement(), new FakeElement()];
+    content.children = [frame, copy];
+    this.firstChild = content;
   }
+
+  querySelector(selector) {
+    return selector === "video" ? this.children[1] : selector === "img" ? this.children[0] : null;
+  }
+  removeAttribute() {}
 
   animate() {
     throw new Error("Animations are disabled in scheduler tests.");
@@ -169,6 +190,22 @@ test("preview includes disabled rows while normal widget queue skips them", () =
   widget.start(cfg, true, 0);
   assert.equal(widget.title.textContent, "Enabled");
   assert.equal(widget.queue.length, 1);
+});
+
+test("GIF icons use the image layer and WebM icons use the video layer", () => {
+  const h = createHarness();
+  const gif = new h.Rotator(h.root);
+  gif.start(config(h.Config, [{ id: "gif", title: "GIF", enabled: true, icon: "loop.gif" }]), false);
+  assert.equal(gif.icon.src, "data/icons/loop.gif?v=0");
+  gif.icon.onload({ type: "load" });
+  assert.equal(gif.icon.hidden, false);
+
+  const webm = new h.Rotator(new FakeElement());
+  webm.start(config(h.Config, [{ id: "webm", title: "WebM", enabled: true, icon: "sticker.webm" }]), false);
+  assert.equal(webm.iconVideo.src, "data/icons/sticker.webm?v=0");
+  assert.equal(webm.icon.hidden, true);
+  webm.iconVideo.onloadeddata();
+  assert.equal(webm.iconVideo.hidden, false);
 });
 
 test("reordering identical messages follows their stable IDs", () => {

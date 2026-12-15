@@ -3,6 +3,9 @@
 const loadedFonts = new Map();
 const loadedFontFaces = new Map();
 let fontSequence = 0;
+function iconSource(name, revision = 0) {
+  return window.rotatorIconURLs?.get(name) || "data/icons/" + encodeURIComponent(name) + "?v=" + revision;
+}
 function prepareFont(name, file, refresh = false) {
   if (!name || (loadedFonts.has(name) && !refresh)) return;
   const oldFamily = loadedFonts.get(name);
@@ -32,8 +35,27 @@ class Rotator {
     this.root = root;
     this.onChange = onChange;
     root.classList.add("rotator");
-    root.innerHTML = '<div class="copy"><div class="eyebrow"></div><div class="headline"></div><div class="subtitle"></div></div>';
-    this.copy = root.firstChild;
+    root.innerHTML = '<div class="content"><span class="icon-frame"><img alt="" hidden><video aria-hidden="true" muted loop playsinline hidden></video></span><div class="copy"><div class="eyebrow"></div><div class="headline"></div><div class="subtitle"></div></div></div>';
+    this.content = root.firstChild;
+    [this.iconFrame, this.copy] = this.content.children;
+    this.icon = this.iconFrame.firstChild;
+    this.iconVideo = this.iconFrame.querySelector?.("video") || {
+      hidden: true, paused: true, style: {}, pause() { this.paused = true; },
+      play() { this.paused = false; return Promise.resolve(); }, removeAttribute() {}, load() {}
+    };
+    this.iconSource = iconSource;
+    this.icon.onload = this.icon.onerror = event => {
+      this.icon.hidden = event.type === "error";
+      this.fit();
+      this.root.dispatchEvent(new Event("iconfit"));
+    };
+    this.iconVideo.onloadeddata = () => {
+      this.iconVideo.hidden = false;
+      this.iconVideo.play().catch(() => {});
+      this.fit();
+      this.root.dispatchEvent(new Event("iconfit"));
+    };
+    this.iconVideo.onerror = () => { this.iconVideo.hidden = true; };
     [this.eyebrow, this.title, this.subtitle] = this.copy.children;
     document.addEventListener("rotatorfont", () => {
       if (!this.config) return;
@@ -100,7 +122,38 @@ class Rotator {
   }
 
   show(item) {
-    this.eyebrow.textContent = item ? this.config.eyebrow : "";
+    const src = item?.icon && this.iconSource(item.icon, this.config.fontRevision);
+    const isVideo = Boolean(item?.icon && /\.webm$/i.test(item.icon));
+    if (src !== this.currentIcon) {
+      this.currentIcon = src;
+      this.icon.hidden = true;
+      this.iconVideo.hidden = true;
+      this.iconVideo.pause();
+      if (isVideo && src) {
+        this.icon.removeAttribute("src");
+        this.iconVideo.src = src;
+        this.iconVideo.load();
+      } else {
+        this.iconVideo.removeAttribute("src");
+        this.iconVideo.load();
+        if (src) this.icon.src = src;
+        else this.icon.removeAttribute("src");
+      }
+    }
+    const mode = item?.iconMode || this.config.iconMode;
+    let tint = "";
+    if (mode === "title") tint = this.config.textColor;
+    if (mode === "custom") tint = item?.iconMode && item.iconColor || this.config.iconColor;
+    this.iconFrame.style.backgroundColor = tint;
+    this.iconFrame.style.maskImage = src && tint && !isVideo ? 'url("' + src + '")' : "";
+    this.icon.style.opacity = tint ? "0" : "";
+    this.iconVideo.style.opacity = "";
+    this.iconFrame.style.marginRight = (item?.iconGap ?? this.config.iconGap) + "px";
+    for (const media of [this.icon, this.iconVideo]) {
+      media.style.height = Math.min(56, this.root.clientHeight) + "px";
+      media.style.maxWidth = Math.floor(this.root.clientWidth * 0.3) + "px";
+    }
+    this.eyebrow.textContent = item ? this.config.eyebrow.trim() : "";
     this.title.textContent = item?.title || "";
     this.subtitle.textContent = item?.subtitle || "";
     this.fit();

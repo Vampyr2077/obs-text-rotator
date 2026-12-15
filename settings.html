@@ -10,10 +10,12 @@
   <script defer src="assets/js/storage.js"></script>
   <script defer src="assets/js/rotator.js"></script>
   <script defer src="assets/js/color-picker.js"></script>
+  <script defer src="assets/js/download.js"></script>
   <script defer src="assets/js/settings.js"></script>
   <script defer src="assets/js/bar.js"></script>
 </head>
 <body>
+<div class="editor-scroll">
   <header><div class="shell row">
     <div class="brand"><svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#9469ff"/><path d="M8 12V9h20v3M18 10v15m-4 0h8" stroke="white" fill="none" stroke-width="2.6" stroke-linecap="round"/></svg>Text Rotator</div>
     <button id="connection"><i></i><span>Подключить папку</span></button>
@@ -27,7 +29,7 @@
     </section>
     <nav aria-label="Разделы редактора">
       <button data-tab="messages" aria-pressed="true">Надписи</button>
-      <button data-tab="rotation">Ротация</button>
+      <button data-tab="rotation">Переходы</button>
       <button data-tab="appearance">Оформление</button>
       <button data-tab="fonts">Шрифты</button>
       <button data-tab="bar">Донат-полоска</button>
@@ -38,46 +40,139 @@
       <div class="panel controls">
         <section id="messages">
           <div class="row spread"><h2>Надписи <span id="count"></span></h2><button id="add">＋ Добавить</button></div>
-          <p>В предпросмотре доступны все строки, включая отключённые. В виджете показываются только включённые.</p>
           <div id="list"></div>
           <div id="fields">
             <label>Заголовок<input id="title" maxlength="500" placeholder="Текст надписи"></label>
             <label>Подзаголовок<input id="subtitle" maxlength="500" placeholder="Необязательно"></label>
-            <div class="row spread">
-              <label>Длительность, с<input type="number" min="1" max="3600" step="any" id="durationSeconds"></label>
-              <label class="check"><input type="checkbox" id="enabled">Показывать</label>
+            <label class="check"><input type="checkbox" id="enabled">Показывать</label>
+            <div class="pair">
+              <label>Иконка<select id="icon"><button type="button"><selectedcontent></selectedcontent></button></select></label>
+              <label>Отступ от иконки, px<input type="number" step="any" id="iconGap"></label>
             </div>
+            <details class="advanced">
+              <summary>Расширенные настройки</summary>
+              <div>
+                <label>Длительность показа, с<input type="number" min="1" max="3600" step="any" id="durationSeconds"></label>
+                <div class="pair" id="itemTint">
+                  <label>Окраска иконки<select id="iconMode">
+                    <option value="">Как в оформлении</option>
+                    <option value="original">Оригинал</option>
+                    <option value="title">Цвет заголовка</option>
+                    <option value="custom">Свой цвет</option>
+                  </select></label>
+                  <div id="itemSwatch">Свой цвет<input type="color" id="iconColor" aria-label="Цвет иконки надписи"></div>
+                </div>
+              </div>
+            </details>
           </div>
         </section>
         <section id="rotation" hidden>
-          <h2>Ротация</h2>
+          <h2>Переходы</h2>
           <label>Общий интервал, с<input type="number" data-key="intervalSeconds"></label>
-          <label class="check"><input type="checkbox" data-key="randomOrder">Перемешивать после каждого круга</label>
-          <h3>Переходы</h3>
           <div class="pair">
             <label>Анимация<select data-key="animation"><option value="slide">Слайд</option><option value="fade">Затухание</option><option value="zoom">Увеличение</option><option value="none">Без анимации</option></select></label>
             <label>Направление<select data-key="direction"><option value="horizontal">Горизонтально</option><option value="vertical">Вертикально</option></select></label>
           </div>
-          <label>Длительность одной фазы, мс<input type="number" data-key="motionDurationMs"></label>
-          <label class="check"><input type="checkbox" data-key="animateFirst">Анимировать первое появление</label>
-          <p>При повторном показе источника очередь начинается с первой надписи.</p>
+          <details class="advanced">
+            <summary>Расширенные настройки</summary>
+            <div>
+              <label class="check"><input type="checkbox" data-key="randomOrder">Перемешивать после каждого круга</label>
+              <label>Длительность одной фазы, мс<input type="number" data-key="motionDurationMs"></label>
+              <label class="check"><input type="checkbox" data-key="animateFirst">Анимировать первое появление</label>
+              <p>При повторном показе источника очередь начинается с первой надписи.</p>
+            </div>
+          </details>
         </section>
         <section id="appearance" hidden>
           <h2>Оформление</h2>
-          <div class="pair">
-            <label>Ширина виджета, px<input type="number" step="1" data-key="width"></label>
-            <label>Высота виджета, px<input type="number" step="1" data-key="height"></label>
-          </div>
-          <label>Верхняя подпись<input data-key="eyebrow" placeholder="Общая для всех надписей"></label>
-          <label>Выравнивание<select data-key="textAlign"><option value="left">Слева</option><option value="center">По центру</option><option value="right">Справа</option></select></label>
-          <div class="pair">
-            <div>Заголовок<input aria-label="Цвет заголовка" type="color" data-key="textColor"></div>
-            <div>Подзаголовок<input aria-label="Цвет подзаголовка" type="color" data-key="mutedColor"></div>
-            <div>Акцент<input aria-label="Цвет акцента" type="color" data-key="accentColor"></div>
-            <div>Фон<input aria-label="Цвет фона" type="color" data-key="backgroundColor"></div>
-          </div>
-          <label class="check"><input type="checkbox" data-key="backgroundEnabled">Показывать фон</label>
-          <label class="check"><input type="checkbox" data-key="subtitleUnderline">Подчёркивать подзаголовок</label>
+          <details class="advanced" open>
+            <summary>Текст и цвета</summary>
+            <div>
+              <label>Выравнивание<select data-key="textAlign"><option value="left">Слева</option><option value="center">По центру</option><option value="right">Справа</option></select></label>
+              <div class="pair">
+                <div>Заголовок<input aria-label="Цвет заголовка" type="color" data-key="textColor"></div>
+                <div>Подзаголовок<input aria-label="Цвет подзаголовка" type="color" data-key="mutedColor"></div>
+                <div>Акцент<input aria-label="Цвет акцента" type="color" data-key="accentColor"></div>
+              </div>
+            </div>
+          </details>
+          <details class="advanced">
+            <summary>Иконки</summary>
+            <div>
+              <label>Отступ текста от иконки по умолчанию, px<input type="number" data-key="iconGap"></label>
+              <div class="pair">
+                <label>Окраска иконок<select data-key="iconMode">
+                  <option value="original">Оригинал</option>
+                  <option value="title">Цвет заголовка</option>
+                  <option value="custom">Свой цвет</option>
+                </select></label>
+                <div id="defaultSwatch">Свой цвет<input type="color" data-key="iconColor" aria-label="Цвет иконок по умолчанию"></div>
+              </div>
+            </div>
+          </details>
+          <details class="advanced">
+            <summary>Фон</summary>
+            <div>
+              <label>Тип фона<select data-key="backgroundType">
+                <option value="none">Отсутствует</option>
+                <option value="solid">Однотонный</option>
+                <option value="gradient">Градиент</option>
+                <option value="glass">Матовое стекло</option>
+                <option value="fade">Затухание к краям</option>
+              </select></label>
+              <div id="backgroundSettings" hidden>
+                <div data-background="solid">
+                  <div>Цвет фона<input aria-label="Цвет фона" type="color" data-key="backgroundColor"></div>
+                </div>
+                <div data-background="gradient" hidden>
+                  <div class="pair">
+                    <div>Начало<input aria-label="Начало градиента" type="color" data-key="gradientStartColor"></div>
+                    <div>Конец<input aria-label="Конец градиента" type="color" data-key="gradientEndColor"></div>
+                  </div>
+                  <label>Угол градиента<input type="range" min="0" max="360" data-key="gradientAngle"><output></output></label>
+                </div>
+                <div data-background="glass" hidden>
+                  <div>Оттенок стекла<input aria-label="Оттенок стекла" type="color" data-key="glassColor"></div>
+                  <label>Яркость блика<input type="range" data-key="glassShine"><output></output></label>
+                  <label>Яркость обводки<input type="range" data-key="glassBorder"><output></output></label>
+                  <p>Имитация стекла без размытия сцены OBS.</p>
+                </div>
+                <div data-background="fade" class="pair" hidden>
+                  <div>Цвет фона<input aria-label="Цвет затухающего фона" type="color" data-key="fadeColor"></div>
+                  <label>Затухание<select data-key="fadeDirection">
+                    <option value="both">С обеих сторон</option>
+                    <option value="left">Слева</option>
+                    <option value="right">Справа</option>
+                  </select></label>
+                  <label>Ширина затухания<input type="range" max="50" data-key="fadeWidth"><output></output></label>
+                </div>
+                <label>Непрозрачность фона<input type="range" id="backgroundAlpha"><output></output></label>
+              </div>
+            </div>
+          </details>
+          <details class="advanced">
+            <summary>Скругление и отступы</summary>
+            <div>
+              <label>Скругление углов, px<input type="number" data-key="cornerRadius"></label>
+              <div class="pair">
+                <label>Отступ по бокам, px<input type="number" data-key="paddingX"></label>
+                <label>Отступ сверху и снизу, px<input type="number" data-key="paddingY"></label>
+              </div>
+            </div>
+          </details>
+          <details class="advanced">
+            <summary>Расширенные настройки</summary>
+            <div>
+              <label>Верхняя подпись<input data-key="eyebrow" placeholder="Общая для всех надписей"></label>
+              <label class="check"><input type="checkbox" data-key="subtitleUnderline">Подчёркивать подзаголовок</label>
+              <div class="pair">
+                <label>Ширина виджета, px<input type="number" step="1" data-key="width"></label>
+                <label>Высота виджета, px<input type="number" step="1" data-key="height"></label>
+              </div>
+              <p id="obsResolution"></p>
+            </div>
+          </details>
+        </section>
           <div id="colorPopup" popover role="dialog" aria-labelledby="colorName">
             <div class="row spread">
               <strong id="colorName"></strong>
@@ -91,28 +186,33 @@
             <label id="opacityRow" hidden>Непрозрачность<input type="range" data-key="backgroundOpacity" aria-label="Непрозрачность фона" max="100"><output></output></label>
             <div class="color-presets"></div>
           </div>
-        </section>
         <section id="fonts" hidden>
-          <h2>Шрифты</h2>
+          <div class="row spread"><h2>Шрифты</h2><button data-download="fonts">Загрузить шрифт</button></div>
           <label>Шрифт заголовка<select data-key="titleFont"></select></label>
-          <div class="pair">
-            <label>Размер, px<input type="number" data-key="titleSize"></label>
-            <label>Жирность<input type="number" data-key="titleWeight"></label>
-          </div>
-          <label>Межбуквенный интервал, px<input type="number" data-key="letterSpacing"></label>
+          <label>Размер заголовка, px<input type="number" data-key="titleSize"></label>
           <label class="check"><input type="checkbox" data-key="separateSubtitleFont">Отдельный шрифт подзаголовка</label>
           <label>Шрифт подзаголовка<select data-key="subtitleFont"></select></label>
-          <div class="pair">
-            <label>Размер, px<input type="number" data-key="subtitleSize"></label>
-            <label>Жирность<input type="number" data-key="subtitleWeight"></label>
-          </div>
-          <label>Длинные строки<select data-key="autoFit"><option value="true">Уменьшать шрифт</option><option value="false">Обрезать с многоточием</option></select></label>
+          <label>Размер подзаголовка, px<input type="number" data-key="subtitleSize"></label>
+          <details class="advanced">
+            <summary>Расширенные настройки</summary>
+            <div>
+              <div class="pair">
+                <label>Жирность заголовка<input type="number" data-key="titleWeight"></label>
+                <label>Жирность подзаголовка<input type="number" data-key="subtitleWeight"></label>
+              </div>
+              <div class="pair">
+                <label>Межбуквенный интервал, px<input type="number" data-key="letterSpacing"></label>
+                <label>Межстрочный интервал, px<input type="number" data-key="lineGap"></label>
+              </div>
+              <label>Длинные строки<select data-key="autoFit"><option value="true">Уменьшать шрифт</option><option value="false">Обрезать с многоточием</option></select></label>
+            </div>
+          </details>
         </section>
         <section id="bar" hidden>
           <h2>Донат-полоска</h2>
           <p>Генератор CSS для виджета цели DonationAlerts. Готовый код вставьте в «Пользовательский CSS» источника в OBS.</p>
           <div class="pair">
-            <label>Форма<select data-key="barShape"><option value="rounded">Скруглённая</option><option value="pill">Капсула</option><option value="bar">Прямоугольник</option><option value="tree">Ёлка</option></select></label>
+            <label>Форма<select data-key="barShape"><option value="rounded">Скруглённая</option><option value="pill">Капсула</option><option value="bar">Прямоугольник</option><option value="tree">Ёлка</option><option value="mug">Кружка пива</option></select></label>
             <label>Заливка<select data-key="barFill"><option value="horizontal">Слева направо</option><option value="vertical">Снизу вверх</option></select></label>
           </div>
           <div class="pair">
@@ -141,8 +241,17 @@
         </section>
         <section id="resources" hidden>
           <div class="row spread"><h2>Ресурсы</h2><button id="scan">Обновить</button></div>
-          <h3>Шрифты</h3><p>Добавьте TTF, OTF, WOFF или WOFF2 в data/fonts.</p><div id="fontList"></div>
-          <h3>Иконки</h3><p>Добавьте SVG, PNG или WebP в data/icons.</p><div id="iconList"></div>
+          <p id="pendingResources" hidden></p>
+          <div class="resource-group">
+            <h3>Шрифты</h3>
+            <div id="fontList"></div>
+            <button data-download="fonts">Загрузить шрифт</button>
+          </div>
+          <div class="resource-group">
+            <h3>Иконки</h3>
+            <div id="iconList"></div>
+            <button data-download="icons">Загрузить медиафайл</button>
+          </div>
         </section>
         <section id="preferences" hidden>
           <h2>Настройки</h2>
@@ -188,7 +297,34 @@
         <div class="row"><button class="primary" id="barCopy">Скопировать CSS</button><span id="barCopyStatus" role="status"></span></div>
       </aside>
     </div>
-    <footer class="row"><span id="status" role="status"></span><button id="undo">Отменить</button><button class="primary" id="save">Сохранить</button></footer>
   </main>
+</div>
+  <footer>
+    <div class="shell row">
+      <span id="status" role="status"></span>
+      <button id="undo">Отменить</button>
+      <button class="primary" id="save">Сохранить</button>
+    </div>
+  </footer>
+  <dialog id="removeResource" aria-labelledby="removeTitle" aria-describedby="removeFile removeEffect">
+    <h2 id="removeTitle"></h2>
+    <strong id="removeFile"></strong>
+    <div id="resourceUsage"></div>
+    <p id="removeEffect"></p>
+    <p>Файл будет удалён с диска при сохранении. До этого изменения можно отменить. Резервные копии JSON не содержат сам файл.</p>
+    <div class="row">
+      <button id="cancelRemoval" autofocus>Отмена</button>
+      <button id="confirmRemoval">Удалить</button>
+    </div>
+  </dialog>
+  <dialog id="download" aria-labelledby="downloadTitle">
+    <form id="downloadForm">
+      <h2 id="downloadTitle"></h2>
+      <label><span id="downloadLabel"></span><input id="downloadUrl" type="url" required autofocus autocomplete="off"></label>
+      <label id="downloadNameRow">Название иконки<input id="downloadName" maxlength="80" placeholder="По умолчанию — имя файла"></label>
+      <p id="downloadStatus" role="status"></p>
+      <div class="row"><button id="cancelDownload" type="button">Отмена</button><button class="primary" type="submit">Загрузить</button></div>
+    </form>
+  </dialog>
 </body>
 </html>
