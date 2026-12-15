@@ -28,18 +28,29 @@ function prepareFont(name, file, refresh = false) {
 }
 
 class Rotator {
-  constructor(root, onChange = () => {}) {
+  constructor(root, onChange = () => {}, iconSource = (name, revision) => "data/icons/" + encodeURIComponent(name) + "?v=" + revision) {
     this.root = root;
+    this.measure = document.createElement("canvas").getContext("2d");
+    this.baseline = document.createElement("span");
+    this.baseline.style.display = "inline-block";
     this.onChange = onChange;
     root.classList.add("rotator");
-    root.innerHTML = '<div class="copy"><div class="eyebrow"></div><div class="headline"></div><div class="subtitle"></div></div>';
-    this.copy = root.firstChild;
+    root.innerHTML = '<div class="content"><span class="icon-frame"><img alt="" hidden></span><div class="copy"><div class="eyebrow"></div><div class="headline"></div><div class="subtitle"></div></div></div>';
+    this.content = root.firstChild;
+    [this.iconFrame, this.copy] = this.content.children;
+    this.icon = this.iconFrame.firstChild;
+    this.iconSource = iconSource;
+    this.icon.onload = this.icon.onerror = event => {
+      this.icon.hidden = event.type === "error";
+      this.fit();
+      this.root.dispatchEvent(new Event("iconfit"));
+    };
     [this.eyebrow, this.title, this.subtitle] = this.copy.children;
     document.addEventListener("rotatorfont", () => {
       if (!this.config) return;
       const queue = this.queue;
       const index = this.index;
-      this.configure(this.config, this.includeDisabled);
+      this.configure(this.config);
       this.queue = queue;
       this.index = index;
       this.fit();
@@ -54,9 +65,9 @@ class Rotator {
     this.effect = null;
   }
 
-  start(config, play = true, selection = -1, includeDisabled = false, animateFirst = config.animateFirst) {
+  start(config, play = true, selection = -1, animateFirst = config.animateFirst) {
     this.stop();
-    this.configure(config, includeDisabled);
+    this.configure(config);
     this.index = 0;
     this.playing = play && this.queue.length > 1;
     const selected = config.items[selection];
@@ -78,19 +89,49 @@ class Rotator {
     this.pendingConfig = JSON.stringify(config) === JSON.stringify(this.config) ? null : config;
   }
 
-  configure(config, includeDisabled = this.includeDisabled || false) {
+  paintBackground(config) {
+    let fill = config.backgroundColor;
+    let edge = "none";
+    if (config.backgroundType === "gradient") {
+      fill = `linear-gradient(${config.gradientAngle}deg, ${config.gradientStartColor}, ${config.gradientEndColor})`;
+    } else if (config.backgroundType === "glass") {
+      const shine = config.glassShine / 100;
+      const border = config.glassBorder / 100;
+      fill = `linear-gradient(126deg, rgba(255,255,255,${shine}), transparent 32%, transparent 58%, rgba(220,242,255,${shine * 0.6})),
+        linear-gradient(175deg, ${config.glassColor}c0, ${config.glassColor})`;
+      edge = `inset 0 1px 0 rgba(255,255,255,${border}), inset 0 0 0 1px rgba(255,255,255,${border * 0.7}),
+        inset 0 -8px 26px rgba(220,242,255,${shine * 0.35})`;
+    } else if (config.backgroundType === "fade") {
+      const { fadeColor: color, fadeWidth: width, fadeDirection } = config;
+      const left = fadeDirection === "right" ? color : `${color}00, ${color} ${width}%`;
+      const right = fadeDirection === "left" ? color : `${color} ${100 - width}%, ${color}00`;
+      fill = `linear-gradient(to right, ${left}, ${right})`;
+    }
+    const { style } = this.root;
+    style.setProperty("--panel-fill", fill);
+    style.setProperty("--panel-edge", edge);
+    style.setProperty("--panel-opacity", config.backgroundEnabled ? config.backgroundOpacity / 100 : 0);
+  }
+
+  configure(config) {
     this.config = config;
-    this.includeDisabled = includeDisabled;
-    this.queue = config.items.filter(item => (includeDisabled || item.enabled) && item.title.trim());
-    const opacity = config.backgroundEnabled ? config.backgroundOpacity / 100 : 0;
-    this.root.style.backgroundColor = config.backgroundColor + Math.round(opacity * 255).toString(16).padStart(2, "0");
+    this.queue = config.items.filter(item => item.enabled && item.title.trim());
+    this.paintBackground(config);
     this.root.style.textAlign = config.textAlign;
+    this.content.style.justifySelf = config.textAlign;
     this.root.style.width = config.width + "px";
     this.root.style.height = config.height + "px";
+    const padX = Math.min(config.paddingX, (config.width - 40) / 2);
+    const padY = Math.min(config.paddingY, (config.height - 24) / 2);
+    this.root.style.padding = padY + "px " + padX + "px";
+    this.root.style.borderRadius = config.cornerRadius + "px";
+    this.innerHeight = config.height - 2 * padY;
+    this.innerWidth = config.width - 2 * padX;
     this.eyebrow.style.color = config.accentColor;
     this.title.style.color = config.textColor;
     this.subtitle.style.color = config.mutedColor;
     this.subtitle.style.textDecoration = config.subtitleUnderline ? "underline" : "none";
+    this.subtitle.style.marginTop = config.lineGap + "px";
     this.title.style.letterSpacing = config.letterSpacing + "px";
     this.title.style.fontWeight = config.titleWeight;
     this.subtitle.style.fontWeight = config.subtitleWeight;
@@ -100,9 +141,26 @@ class Rotator {
   }
 
   show(item) {
-    this.eyebrow.textContent = item ? this.config.eyebrow : "";
+    const src = item?.icon && this.iconSource(item.icon, this.config.fontRevision);
+    if (src !== this.currentIcon) {
+      this.currentIcon = src;
+      this.icon.hidden = true;
+      if (src) this.icon.src = src;
+      else this.icon.removeAttribute("src");
+    }
+    const mode = item?.iconMode || this.config.iconMode;
+    let tint = "";
+    if (mode === "title") tint = this.config.textColor;
+    if (mode === "custom") tint = item?.iconMode && item.iconColor || this.config.iconColor;
+    this.iconFrame.style.backgroundColor = tint;
+    this.iconFrame.style.maskImage = src && tint ? 'url("' + src + '")' : "";
+    this.icon.style.opacity = tint ? "0" : "";
+    this.iconFrame.style.marginRight = (item?.iconGap ?? this.config.iconGap) + "px";
+    this.icon.style.height = Math.min(56, this.innerHeight) + "px";
+    this.icon.style.maxWidth = Math.floor(this.innerWidth * 0.3) + "px";
+    this.eyebrow.textContent = item ? this.config.eyebrow.trim() : "";
     this.title.textContent = item?.title || "";
-    this.subtitle.textContent = item?.subtitle || "";
+    this.subtitle.textContent = item?.subtitle?.trim() || "";
     this.fit();
     this.onChange(item);
   }
@@ -119,7 +177,7 @@ class Rotator {
         while (sizes[i] > 8 && overflow(line)) line.style.fontSize = --sizes[i] + "px";
       }
     });
-    const tooHigh = () => this.copy.offsetHeight > this.root.clientHeight - 6;
+    const tooHigh = () => this.copy.offsetHeight > this.innerHeight;
     if (autoFit) {
       while (tooHigh() && Math.max(...sizes) > 8) {
         const i = sizes[0] >= sizes[1] ? 0 : 1;
@@ -127,6 +185,23 @@ class Rotator {
       }
     }
     this.root.dataset.clipped = String(tooHigh() || [...this.copy.children].some(overflow));
+    this.centerSingleTitle();
+  }
+
+  centerSingleTitle() {
+    const line = this.title;
+    line.style.top = "";
+    if (!this.measure || !line.textContent || this.subtitle.textContent || this.eyebrow.textContent) return;
+
+    // Measure ink relative to the actual DOM baseline, after fitting the font.
+    const style = getComputedStyle(line);
+    this.measure.font = style.fontWeight + " " + style.fontSize + " " + style.fontFamily;
+    const metrics = this.measure.measureText(line.textContent);
+    line.append(this.baseline);
+    const baseline = this.baseline.offsetTop;
+    this.baseline.remove();
+    const center = baseline + (metrics.actualBoundingBoxDescent - metrics.actualBoundingBoxAscent) / 2;
+    line.style.top = Math.round(line.offsetHeight / 2 - center) + "px";
   }
 
   schedule() {
@@ -148,7 +223,7 @@ class Rotator {
     const oldQueue = this.queue;
     const oldPosition = oldQueue.indexOf(current);
     const nextConfig = this.pendingConfig;
-    this.configure(nextConfig, this.includeDisabled);
+    this.configure(nextConfig);
     this.pendingConfig = null;
     this.playing = this.queue.length > 1;
     const currentIndex = current ? this.queue.findIndex(item => item.id === current.id) : -1;
@@ -193,7 +268,7 @@ class Rotator {
       fade: "none"
     };
     const frames = [{ opacity: 0, transform: transforms[animation] }, { opacity: 1, transform: "none" }];
-    this.effect = this.copy.animate(entering ? frames : frames.reverse(), { duration: motionDurationMs, easing: "ease" });
+    this.effect = this.content.animate(entering ? frames : frames.reverse(), { duration: motionDurationMs, easing: "ease" });
     this.effect.onfinish = event => {
       if (event.target === this.effect) done();
     };
