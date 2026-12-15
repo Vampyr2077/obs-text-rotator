@@ -90,7 +90,7 @@ class ProjectFolder {
     return prefix + timestamp + ".json";
   }
 
-  async save(config) {
+  async save(config, removals = []) {
     const next = JSON.stringify(RotatorConfig.normalize(config), null, 2);
     return this.lock(async () => {
       let previous;
@@ -103,23 +103,46 @@ class ProjectFolder {
       if (previous !== this.original) {
         throw Error("Файл изменился в другом окне. Экспортируйте черновик и перезагрузите страницу.");
       }
-      if (next === previous) return;
-      if (previous !== null) {
-        let prefix = "config-";
+      const warnings = [];
+      if (next !== previous) {
+        const warning = await this.writeConfig(next, previous);
+        if (warning) warnings.push(warning);
+      }
+      // Only remove files after a successful config write, under the same editor lock.
+      for (const { kind, file } of removals) {
         try {
-          RotatorConfig.normalize(JSON.parse(previous));
-        } catch {
-          prefix = "damaged-";
+          if (kind !== "fonts" && kind !== "icons") throw Error();
+          if (RotatorConfig.resourceUsage(config, kind, file.name).length) throw Error();
+          const current = await (await this[kind].getFileHandle(file.name)).getFile();
+          if (current.size !== file.size || current.lastModified !== file.lastModified) {
+            warnings.push("Файл «" + file.name + "» изменился. Он оставлен на диске.");
+            continue;
+          }
+          await this[kind].removeEntry(file.name);
+        } catch (error) {
+          if (error.name !== "NotFoundError") warnings.push("Не удалось удалить «" + file.name + "». Проверьте файл и права доступа.");
         }
-        await writeFile(this.backups, await this.backupName(prefix), previous);
       }
-      await writeFile(this.handle, "config.json", next);
-      this.original = next;
-      try {
-        for (const name of (await this.history()).slice(5)) await this.backups.removeEntry(name);
-      } catch {
-        return "Настройки сохранены. Не удалось удалить старые копии.";
-      }
+      return warnings.join(" ") || undefined;
     });
+  }
+
+  async writeConfig(next, previous) {
+    if (previous !== null) {
+      let prefix = "config-";
+      try {
+        RotatorConfig.normalize(JSON.parse(previous));
+      } catch {
+        prefix = "damaged-";
+      }
+      await writeFile(this.backups, await this.backupName(prefix), previous);
+    }
+    await writeFile(this.handle, "config.json", next);
+    this.original = next;
+    try {
+      for (const name of (await this.history()).slice(5)) await this.backups.removeEntry(name);
+    } catch {
+      return "Настройки сохранены. Не удалось удалить старые копии.";
+    }
   }
 }

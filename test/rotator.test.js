@@ -13,7 +13,7 @@ const storageSource = fs.readFileSync(path.join(root, "assets/js/storage.js"), "
 
 class FakeElement {
   constructor() {
-    this.style = {};
+    this.style = { setProperty(key, value) { this[key] = String(value); } };
     this.dataset = {};
     this.children = [];
     this.classList = { add() {}, remove() {} };
@@ -26,8 +26,14 @@ class FakeElement {
 
   set innerHTML(_html) {
     this.firstChild = new FakeElement();
-    this.firstChild.children = [new FakeElement(), new FakeElement(), new FakeElement()];
+    const copy = new FakeElement();
+    copy.children = [new FakeElement(), new FakeElement(), new FakeElement()];
+    const frame = new FakeElement();
+    frame.firstChild = new FakeElement();
+    this.firstChild.children = [frame, copy];
   }
+
+  removeAttribute(name) { delete this[name]; }
 
   animate() {
     throw new Error("Animations are disabled in scheduler tests.");
@@ -85,6 +91,9 @@ function createHarness() {
   let timerId = 0;
   let lockQueue = Promise.resolve();
   const document = {
+    createElement(tag) {
+      return tag === "canvas" ? { getContext: () => null } : new FakeElement();
+    },
     fonts: new Set(),
     addEventListener(name, listener) {
       const callbacks = listeners.get(name) || [];
@@ -143,6 +152,75 @@ function config(Config, items, overrides = {}) {
   return Config.normalize({ ...Config.defaults(), animation: "none", animateFirst: false, items, ...overrides });
 }
 
+test("background modes keep legacy colors, reset glass edges and fade only the panel", () => {
+  const h = createHarness();
+  const player = new h.Rotator(h.root);
+  const style = h.root.style;
+  const legacy = { items: [], backgroundEnabled: true, backgroundColor: "#234567", backgroundOpacity: 42 };
+  const show = options => player.start(h.Config.normalize({ ...legacy, ...options }), false);
+  show({});
+  assert.equal(style["--panel-fill"], "#234567");
+  assert.equal(style["--panel-opacity"], "0.42");
+  show({ backgroundType: "glass" });
+  assert.match(style["--panel-edge"], /inset/);
+  show({ backgroundType: "gradient", gradientAngle: 90 });
+  assert.match(style["--panel-fill"], /90deg/);
+  assert.equal(style["--panel-edge"], "none");
+  show({ backgroundType: "fade", fadeDirection: "right", fadeColor: "#123456", fadeWidth: 25 });
+  assert.equal(style["--panel-fill"], "linear-gradient(to right, #123456, #123456 75%, #12345600)");
+  assert.equal(style.opacity, undefined);
+  show({ backgroundEnabled: false });
+  assert.equal(style["--panel-opacity"], "0");
+  assert.throws(() => show({ backgroundType: "unknown" }));
+  assert.throws(() => show({ fadeWidth: 51 }));
+});
+
+test("rounded backgrounds and padding preserve legacy spacing and limit icon height", () => {
+  const h = createHarness();
+  const player = new h.Rotator(h.root);
+  const items = [{ title: "Test", icon: "logo.svg" }];
+  player.start(h.Config.normalize({ items }), false);
+  assert.equal(h.root.style.padding, "3px 8px");
+  assert.equal(h.root.style.borderRadius, "0px");
+  player.start(config(h.Config, items, { cornerRadius: 16, paddingX: 18, paddingY: 20 }), false);
+  assert.equal(h.root.style.padding, "20px 18px");
+  assert.equal(h.root.style.borderRadius, "16px");
+  assert.equal(player.icon.style.height, "50px");
+  assert.throws(() => h.Config.normalize({ items, paddingX: -1 }));
+});
+
+test("icons use local filenames and allow a zero gap override", () => {
+  const { Config } = createHarness();
+  const cfg = Config.normalize({ items: [
+    { title: "A", icon: "../other.svg" }, { title: "B", icon: "logo.svg", iconGap: 0 }
+  ] });
+  assert.equal(cfg.iconGap, 12);
+  assert.equal(cfg.items[0].icon, "");
+  assert.equal(cfg.items[0].iconGap, null);
+  assert.equal(cfg.items[1].icon, "logo.svg");
+  assert.equal(cfg.items[1].iconGap, 0);
+  assert.throws(() => Config.normalize({ items: [{ title: "C", iconGap: -1 }] }));
+});
+
+test("icon labels survive export and tint overrides follow the selected message", () => {
+  const h = createHarness();
+  const player = new h.Rotator(h.root);
+  const icon = "social.svg";
+  const cfg = config(h.Config, [
+    { title: "A", icon, iconColor: "#111111" },
+    { title: "B", icon, iconMode: "title" },
+    { title: "C", icon, iconMode: "custom", iconColor: "#abcdef" },
+    { title: "D", icon, iconMode: "original" }
+  ], { iconMode: "custom", iconColor: "#123456", iconNames: { [icon]: "Social" } });
+  const restored = h.Config.normalize(JSON.parse(JSON.stringify(cfg)));
+  assert.equal(restored.iconNames[icon], "Social");
+  for (const [index, color] of ["#123456", cfg.textColor, "#abcdef", ""].entries()) {
+    player.start(restored, false, index);
+    assert.equal(player.iconFrame.style.backgroundColor, color);
+    assert.equal(player.icon.style.opacity, color ? "0" : "");
+  }
+});
+
 test("configuration normalizes stable IDs and rejects invalid dimensions and message counts", () => {
   const { Config } = createHarness();
   const legacy = { title: "Same", subtitle: "Text", enabled: true };
@@ -154,16 +232,16 @@ test("configuration normalizes stable IDs and rejects invalid dimensions and mes
   assert.throws(() => Config.normalize({ items: Array.from({ length: 101 }, () => legacy) }), /100/);
 });
 
-test("preview includes disabled rows while normal widget queue skips them", () => {
+test("preview and widget both skip disabled rows even when selected", () => {
   const h = createHarness();
   const cfg = config(h.Config, [
     { id: "off", title: "Disabled", enabled: false },
     { id: "on", title: "Enabled", enabled: true }
   ]);
   const preview = new h.Rotator(h.root);
-  preview.start(cfg, false, 0, true, false);
-  assert.equal(preview.title.textContent, "Disabled");
-  assert.equal(preview.queue.length, 2);
+  preview.start(cfg, false, 0);
+  assert.equal(preview.title.textContent, "Enabled");
+  assert.equal(preview.queue.length, 1);
 
   const widget = new h.Rotator(new FakeElement());
   widget.start(cfg, true, 0);
@@ -258,6 +336,51 @@ test("simultaneous editors reject stale writes instead of overwriting newer sett
   const stored = JSON.parse(await (await configFile.getFile()).text());
   assert.equal(stored.items[0].title, "Saved by first editor");
   assert.equal((await first.history()).length, 1);
+});
+
+test("resource usage covers hidden rows and inherited fonts, detaching keeps unrelated choices", () => {
+  const { Config } = createHarness();
+  const cfg = Config.normalize({
+    items: [{ title: "Hidden", icon: "logo.svg", enabled: false }, { title: "Other", icon: "other.png" }],
+    titleFont: "A.ttf", subtitleFont: "B.ttf", iconNames: { "logo.svg": "Logo" }
+  });
+  assert.match(Config.resourceUsage(cfg, "icons", "logo.svg")[0], /Hidden.*скрыта/);
+  assert.equal(Config.resourceUsage(cfg, "fonts", "A.ttf").length, 2);
+  assert.equal(Config.resourceUsage(cfg, "fonts", "B.ttf").length, 1);
+  Config.detachResource(cfg, "icons", "logo.svg");
+  Config.detachResource(cfg, "fonts", "A.ttf");
+  assert.equal(cfg.items[0].icon, "");
+  assert.equal(cfg.iconNames["logo.svg"], undefined);
+  assert.equal(cfg.items[1].icon, "other.png");
+  assert.equal(cfg.titleFont, "");
+  assert.equal(cfg.subtitleFont, "B.ttf");
+});
+
+test("deletion requires an up-to-date config and an unchanged, unreferenced file", async () => {
+  const h = createHarness();
+  const dir = new FakeDirectory("data");
+  dir.entries.set(".rotator", new FakeFileHandle(".rotator", "obs-text-rotator-v1"));
+  const project = new h.ProjectFolder(dir);
+  const cfg = await project.connect();
+  const file = { name: "test.svg", size: 12, lastModified: 1 };
+  const removals = [{ kind: "icons", file: { ...file } }];
+  const handle = await project.icons.getFileHandle(file.name, { create: true });
+  handle.getFile = async () => file;
+  cfg.items[0].icon = file.name;
+  assert.ok(await project.save(cfg, removals));
+  assert.ok(project.icons.entries.has(file.name));
+  cfg.items[0].icon = "";
+  file.lastModified++;
+  assert.match(await project.save(cfg, removals), /изменился/);
+  assert.ok(project.icons.entries.has(file.name));
+  file.lastModified--;
+  const json = await dir.getFileHandle("config.json");
+  json.value += " ";
+  await assert.rejects(project.save(cfg, removals), /другом окне/);
+  assert.ok(project.icons.entries.has(file.name));
+  json.value = project.original;
+  await project.save(cfg, removals);
+  assert.ok(!project.icons.entries.has(file.name));
 });
 
 test("rapid saves keep unique backups and retain the latest five", async () => {

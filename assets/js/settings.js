@@ -12,15 +12,20 @@ let selected = 0;
 let busy = false;
 let recovery = false;
 let resources = [];
-let iconURLs = [];
+const removals = new Map();
+const pending = (kind, name) => removals.has(kind + "/" + name);
+const iconURLs = new Map();
+const iconFiles = new Map();
+const downloadButtons = document.querySelectorAll("[data-download]");
+[$("iconGap").min, $("iconGap").max] = RotatorConfig.limits.iconGap;
 
 const preview = new Rotator($("preview"), item => {
-  const index = draft.items.indexOf(item);
-  $("position").textContent = index < 0 ? "Нет надписей" : (index + 1) + " / " + draft.items.length;
+  $("position").textContent = item ? (preview.index + 1) + " / " + preview.queue.length : "Нет надписей";
   $("play").classList.toggle("playing", preview.playing);
   $("play").setAttribute("aria-label", preview.playing ? "Пауза" : "Запустить ротацию");
   showWarning();
-});
+}, name => iconURLs.get(name));
+$("preview").addEventListener("iconfit", showWarning);
 
 function showWarning() {
   $("warning").textContent = $("preview").dataset.clipped === "true"
@@ -37,7 +42,7 @@ function message(text, error = false) {
 }
 
 function dirty() {
-  return JSON.stringify(saved) !== JSON.stringify(draft);
+  return removals.size > 0 || JSON.stringify(saved) !== JSON.stringify(draft);
 }
 
 function updateStatus() {
@@ -45,25 +50,50 @@ function updateStatus() {
   $("undo").disabled = !changed || busy;
   $("save").disabled = busy || !project || (!changed && !recovery);
   $("scan").disabled = busy || !project;
+  for (const button of downloadButtons) {
+    button.disabled = busy || !project;
+    button.title = project ? "" : "Сначала подключите папку data";
+  }
   if (recovery) message("Не удалось прочитать config.json. Восстановите копию или сохраните текущие настройки.", true);
+  else if (removals.size) message("Файлов к удалению при сохранении · " + removals.size);
   else if (changed) message(project ? "Есть несохранённые изменения" : "Черновик · подключите папку для сохранения");
   else message(project ? "Все изменения сохранены" : "Демонстрационный режим");
 }
 
-function updatePreview() {
-  const wasPlaying = preview.playing;
-  const current = preview.queue?.[preview.index];
-  const currentSelection = current ? draft.items.findIndex(item => item.id === current.id) : selected;
-  preview.start(draft, wasPlaying, currentSelection >= 0 ? currentSelection : selected, true, false);
+function updatePreview(index = draft.items.indexOf(preview.queue?.[preview.index])) {
+  preview.start(draft, Boolean(preview.playing), index >= 0 ? index : selected, false);
   $("previewSize").textContent = `${draft.width} × ${draft.height} px`;
+  $("obsResolution").textContent = `Для двукратного запаса по разрешению задайте в свойствах источника «Браузер» ${draft.width * 2} × ${draft.height * 2} px. Размер макета оставьте прежним.`;
+  field("paddingX").max = Math.floor((draft.width - 40) / 2);
+  field("paddingY").max = Math.floor((draft.height - 24) / 2);
   const multiple = preview.queue.length > 1;
   for (const id of ["play", "previous", "next"]) $(id).disabled = !multiple;
   field("direction").disabled = draft.animation !== "slide";
   field("motionDurationMs").disabled = field("animateFirst").disabled = draft.animation === "none";
   field("subtitleFont").disabled = !draft.separateSubtitleFont;
   $("durationSeconds").placeholder = "Общий · " + draft.intervalSeconds;
+  $("iconGap").placeholder = "Общий · " + draft.iconGap;
+  $("iconGap").disabled = !$("icon").value;
+  $("itemTint").hidden = !$("icon").value;
+  $("itemSwatch").hidden = $("iconMode").value !== "custom";
+  $("defaultSwatch").hidden = draft.iconMode !== "custom";
+  $("backgroundSettings").hidden = !draft.backgroundEnabled;
+  for (const group of document.querySelectorAll("[data-background]")) {
+    group.hidden = group.dataset.background !== draft.backgroundType;
+  }
+  $("backgroundAlpha").value = draft.backgroundOpacity;
+  for (const slider of $("backgroundSettings").querySelectorAll('input[type="range"]')) {
+    slider.nextElementSibling.value = slider.value + (slider.dataset.key === "gradientAngle" ? "°" : "%");
+  }
   updateStatus();
+  document.dispatchEvent(new Event("draftchanged"));
 }
+
+$("backgroundAlpha").oninput = event => {
+  const opacity = field("backgroundOpacity");
+  opacity.value = event.target.value;
+  opacity.dispatchEvent(new Event("input"));
+};
 
 function action(text, label, handler) {
   const button = document.createElement("button");
@@ -88,6 +118,17 @@ function renderList() {
     const name = item.title || "Без заголовка";
     const select = action(name, name, () => selectItem(index));
     select.className = item.enabled ? "select" : "select off";
+    const visibility = action("", item.enabled ? "Скрыть надпись" : "Показать надпись", () => {
+      item.enabled = !item.enabled;
+      renderList();
+      $("list").children[index].querySelector(".visibility").focus({ preventScroll: true });
+      if (item.enabled && index === selected) updatePreview(index);
+      else updatePreview();
+    });
+    visibility.className = "visibility";
+    visibility.innerHTML = item.enabled
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M9 5q7-2 13 7l-3 4M5 8l-3 4q6 10 15 6M10 10a3 3 0 0 0 4 4"/></svg>';
     const up = action("↑", "Переместить вверх", () => move(index, -1));
     const down = action("↓", "Переместить вниз", () => move(index, 1));
     up.disabled = index === 0;
@@ -103,7 +144,7 @@ function renderList() {
       draft.items.splice(index + 1, 0, copy);
       selectItem(index + 1);
     });
-    row.append(select, up, down, duplicate, remove);
+    row.append(select, visibility, up, down, duplicate, remove);
     $("list").append(row);
   });
 }
@@ -120,31 +161,63 @@ function selectItem(index) {
   $("fields").hidden = !item;
   $("title").value = item?.title ?? "";
   $("subtitle").value = item?.subtitle ?? "";
+  renderIcons();
+  $("iconGap").value = item?.iconGap ?? "";
+  $("iconMode").value = item?.iconMode || "";
+  $("iconColor").value = item?.iconColor ?? draft.iconColor;
+  refreshAllColors();
   $("durationSeconds").value = item?.durationSeconds ?? "";
-  $("enabled").checked = item?.enabled ?? false;
   renderList();
-  updatePreview();
+  updatePreview(selected);
+}
+
+function renderIcons() {
+  const name = draft.items[selected]?.icon || "";
+  const select = $("icon");
+  for (const option of [...select.options]) option.remove();
+  select.add(new Option("Без иконки", ""));
+  const label = file => draft.iconNames[file] || file;
+  const files = [...iconURLs.keys()].filter(file => !pending("icons", file)).sort((a, b) => label(a).localeCompare(label(b), "ru"));
+  const counts = new Map();
+  for (const file of files) counts.set(label(file), (counts.get(label(file)) || 0) + 1);
+  for (const file of files) {
+    const title = label(file);
+    const duplicate = counts.get(title) > 1;
+    const option = new Option(duplicate ? title + " · " + file : title, file);
+    option.title = file;
+    const thumb = new Image();
+    thumb.alt = "";
+    thumb.src = iconURLs.get(file);
+    option.prepend(thumb);
+    select.add(option);
+  }
+  if (name && !iconURLs.has(name)) select.add(new Option("Файл отсутствует · " + label(name), name));
+  select.value = name;
 }
 
 function renderFonts() {
   for (const key of ["titleFont", "subtitleFont"]) {
     const select = field(key);
     select.replaceChildren(new Option("Системный · Segoe UI", ""));
-    for (const name of resources) select.add(new Option(name, name));
-    if (draft[key] && !resources.includes(draft[key])) select.add(new Option("Файл отсутствует · " + draft[key], draft[key]));
+    for (const file of resources) {
+      if (!pending("fonts", file.name)) select.add(new Option(file.name, file.name));
+    }
+    if (draft[key] && !resources.some(file => file.name === draft[key])) select.add(new Option("Файл отсутствует · " + draft[key], draft[key]));
     select.value = draft[key];
   }
 }
 
 function loadDraft(config) {
+  removals.clear();
   draft = structuredClone(config);
   renderFonts();
   for (const input of controls) {
     const value = draft[input.dataset.key];
     if (input.type === "checkbox") input.checked = value;
+    else if (input.dataset.key === "backgroundType" && !draft.backgroundEnabled) input.value = "none";
     else input.value = value;
   }
-  refreshAllColors();
+  renderResourceLists();
   selectItem(0);
 }
 
@@ -154,6 +227,13 @@ function openTab(id) {
     button.setAttribute("aria-pressed", active);
     $(button.dataset.tab).hidden = !active;
   }
+  const returning = $("rotatorPane").hidden && id !== "bar";
+  $("rotatorPane").hidden = id === "bar";
+  $("barPane").hidden = id !== "bar";
+  if (returning) {
+    preview.fit();
+    showWarning();
+  }
 }
 
 for (const tab of document.querySelectorAll("[data-tab]")) tab.onclick = () => openTab(tab.dataset.tab);
@@ -161,13 +241,18 @@ for (const input of controls) {
   const key = input.dataset.key;
   if (input.type === "number") {
     [input.min, input.max] = RotatorConfig.limits[key];
-    input.step = ["width", "height"].includes(key) ? "1" : "any";
+    input.step = /^(width|height|bar(Width|Height|Radius|Glow))$/.test(key) ? "1" : "any";
     input.required = true;
   }
   const commitControl = () => {
     if (input.type === "number" || input.type === "range") draft[key] = input.valueAsNumber;
     else if (input.type === "checkbox") draft[key] = input.checked;
     else if (key === "autoFit") draft[key] = input.value === "true";
+    else if (key === "backgroundType") {
+      // Keep the last style in JSON even when the background is turned off.
+      draft.backgroundEnabled = input.value !== "none";
+      if (draft.backgroundEnabled) draft.backgroundType = input.value;
+    }
     else draft[key] = input.value;
     if (input.validity.valid) updatePreview();
     else {
@@ -179,26 +264,30 @@ for (const input of controls) {
   else input.addEventListener("input", commitControl);
 }
 
-for (const key of ["title", "subtitle", "enabled", "durationSeconds"]) {
+for (const key of ["title", "subtitle", "durationSeconds", "icon", "iconGap", "iconMode", "iconColor"]) {
   const input = $(key);
   input.oninput = () => {
     const item = draft.items[selected];
-    if (key === "durationSeconds" && input.value !== "" && !input.validity.valid) {
+    if (input.type === "number" && !input.validity.valid) {
       updateStatus();
-      message("Длительность должна быть от 1 до 3600 секунд.", true);
+      message(key === "iconGap" ? "Отступ должен быть от 0 до 200 пикселей." : "Длительность должна быть от 1 до 3600 секунд.", true);
       return;
     }
-    if (key === "enabled") item.enabled = input.checked;
-    else if (key === "durationSeconds") item.durationSeconds = input.value === "" ? null : input.valueAsNumber;
+    if (input.type === "number") item[key] = input.value === "" ? null : input.valueAsNumber;
     else item[key] = input.value;
+    if (key === "iconMode" && item.iconMode === "custom" && !item.iconColor) {
+      item.iconColor = draft.iconColor;
+      $("iconColor").value = item.iconColor;
+      refreshAllColors();
+    }
     renderList();
-    updatePreview();
+    updatePreview(selected);
   };
 }
 
 $("add").onclick = () => {
   if (draft.items.length >= 100) return message("Можно добавить не больше 100 надписей.", true);
-  draft.items.push({ id: newItemId(), title: "Новая надпись", subtitle: "", enabled: true, durationSeconds: null });
+  draft.items.push({ id: newItemId(), title: "Новая надпись", subtitle: "", enabled: true, durationSeconds: null, icon: "", iconGap: null, iconMode: "", iconColor: null });
   selectItem(draft.items.length - 1);
   $("title").select();
 };
@@ -210,7 +299,7 @@ $("play").onclick = () => {
   if (preview.playing) {
     preview.stop();
     preview.show(preview.queue[preview.index]);
-  } else preview.start(draft, true, draft.items.findIndex(item => item.id === preview.queue[preview.index]?.id), true);
+  } else preview.start(draft, true, draft.items.indexOf(preview.queue[preview.index]));
 };
 for (const [id, delta] of [["previous", -1], ["next", 1]]) {
   $(id).onclick = () => {
@@ -228,36 +317,122 @@ async function scanResources() {
   for await (const entry of project.icons.values()) {
     if (entry.kind === "file" && /\.(png|svg|webp)$/i.test(entry.name)) icons.push(await entry.getFile());
   }
-  for (const url of iconURLs) URL.revokeObjectURL(url);
-  iconURLs = [];
+  for (const url of iconURLs.values()) URL.revokeObjectURL(url);
+  iconURLs.clear();
+  iconFiles.clear();
   for (const face of document.fonts) {
     if (face.family.startsWith("RotatorFont")) document.fonts.delete(face);
   }
   loadedFonts.clear();
   loadedFontFaces.clear();
   window.rotatorFontRevision = draft.fontRevision;
-  resources = fonts.map(file => file.name).sort();
+  resources = fonts.sort((a, b) => a.name.localeCompare(b.name));
+  for (const file of fonts) prepareFont(file.name, file);
+  for (const file of icons) {
+    iconFiles.set(file.name, file);
+    iconURLs.set(file.name, URL.createObjectURL(file));
+  }
+  renderResourceLists();
+  renderFonts();
+  renderIcons();
+  updatePreview();
+}
+
+function renderResourceLists() {
+  $("pendingResources").hidden = !removals.size;
+  $("pendingResources").textContent = "К удалению при сохранении — " + [...removals.keys()].join(", ");
   $("fontList").replaceChildren();
-  $("iconList").replaceChildren();
-  for (const file of fonts) {
-    prepareFont(file.name, file);
-    const line = document.createElement("div");
+  for (const file of resources) {
+    if (pending("fonts", file.name)) continue;
+    const row = document.createElement("div");
+    row.className = "row";
+    const line = document.createElement("span");
     line.textContent = file.name + " · Пример текста";
     line.style.fontFamily = loadedFonts.get(file.name) + ", sans-serif";
-    $("fontList").append(line);
+    row.append(line, removalButton("fonts", file));
+    $("fontList").append(row);
   }
-  for (const file of icons) {
+  $("iconList").replaceChildren();
+  for (const [file, url] of iconURLs) {
+    if (pending("icons", file)) continue;
     const row = document.createElement("div");
     row.className = "row";
     const image = new Image();
     image.alt = "";
-    image.src = URL.createObjectURL(file);
-    iconURLs.push(image.src);
-    row.append(image, file.name);
+    image.src = url;
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    input.maxLength = 80;
+    input.placeholder = "Название иконки";
+    input.value = draft.iconNames[file] || "";
+    input.oninput = () => {
+      const name = input.value.trim();
+      if (name) draft.iconNames[file] = name;
+      else delete draft.iconNames[file];
+      renderIcons();
+      updateStatus();
+    };
+    label.append(file, input);
+    row.append(image, label, removalButton("icons", iconFiles.get(file)));
     $("iconList").append(row);
   }
-  renderFonts();
-  updatePreview();
+}
+
+function removalButton(kind, file) {
+  const button = action("Удалить", "Удалить " + file.name, () => confirmResourceRemoval(kind, file));
+  button.className = "remove-file";
+  return button;
+}
+
+async function confirmResourceRemoval(kind, file) {
+  const dialog = $("removeResource");
+  const { name } = file;
+  const fonts = kind === "fonts";
+  const usage = config => RotatorConfig.resourceUsage(config, kind, name);
+  const current = usage(draft);
+  const stored = usage(saved);
+  const warnings = [];
+  if (current.length && JSON.stringify(current) === JSON.stringify(stored)) {
+    warnings.push("В черновике и сохранённых настройках — " + current.join(", "));
+  } else {
+    if (current.length) warnings.push("В черновике — " + current.join(", "));
+    if (stored.length) warnings.push("В сохранённых настройках — " + stored.join(", "));
+  }
+  if (recovery) warnings.push("Не удалось проверить сохранённые настройки.");
+  $("removeTitle").textContent = fonts ? "Удалить шрифт?" : "Удалить иконку?";
+  $("removeFile").textContent = !fonts && draft.iconNames[name] ? draft.iconNames[name] + " · " + name : name;
+  $("removeEffect").textContent = !current.length && !stored.length ? "" : fonts
+    ? "Вместо удалённого шрифта будет использоваться системный."
+    : "Надписи останутся в списке. Привязки к этой иконке будут сняты.";
+  $("resourceUsage").textContent = "Проверяем резервные копии…";
+  $("confirmRemoval").disabled = true;
+  $("cancelRemoval").onclick = () => dialog.close();
+  const applyRemoval = () => {
+    removals.set(kind + "/" + name, { kind, file });
+    RotatorConfig.detachResource(draft, kind, name);
+    dialog.close();
+    renderResourceLists();
+    renderFonts();
+    renderIcons();
+    updatePreview();
+  };
+  $("confirmRemoval").onclick = applyRemoval;
+  dialog.showModal();
+  let matches = 0;
+  let incomplete = false;
+  try {
+    for (const backup of await project.history()) {
+      try {
+        const config = RotatorConfig.normalize(JSON.parse(await readFile(project.backups, backup)));
+        if (usage(config).length) matches++;
+      } catch { incomplete = true; }
+    }
+  } catch { incomplete = true; }
+  if (!dialog.open || $("confirmRemoval").onclick !== applyRemoval) return;
+  if (matches) warnings.push("Резервных копий с этим файлом — " + matches);
+  if (incomplete) warnings.push("Часть резервных копий проверить не удалось.");
+  $("resourceUsage").textContent = warnings.join("\n\n");
+  $("confirmRemoval").disabled = false;
 }
 
 async function showHistory() {
@@ -332,6 +507,51 @@ $("copyPath").onclick = async () => {
     $("setupMessage").textContent = "Нажмите Ctrl+C, чтобы скопировать выделенный путь.";
   }
 };
+const downloadDialog = $("download");
+for (const button of downloadButtons) {
+  button.onclick = () => {
+    const fonts = button.dataset.download === "fonts";
+    downloadDialog.dataset.kind = button.dataset.download;
+    $("downloadTitle").textContent = button.textContent;
+    $("downloadLabel").textContent = fonts ? "Ссылка на шрифт в Google Fonts" : "Прямая ссылка на PNG, WebP или SVG";
+    $("downloadUrl").placeholder = fonts ? "https://fonts.google.com/specimen/Roboto" : "https://example.com/icon.png";
+    $("downloadUrl").value = "";
+    $("downloadNameRow").hidden = fonts;
+    $("downloadName").value = "";
+    $("downloadStatus").textContent = "";
+    downloadDialog.showModal();
+  };
+}
+$("cancelDownload").onclick = () => downloadDialog.close();
+downloadDialog.oncancel = event => { if (busy) event.preventDefault(); };
+$("downloadForm").onsubmit = async event => {
+  event.preventDefault();
+  if (busy) return;
+  const form = event.currentTarget;
+  const status = $("downloadStatus");
+  status.textContent = "Загружаем и проверяем файл…";
+  lockEditor(true);
+  for (const control of form.elements) control.disabled = true;
+  let filename;
+  try {
+    filename = await downloadResource(downloadDialog.dataset.kind, $("downloadUrl").value, AbortSignal.timeout(30000));
+    const name = $("downloadName").value.trim();
+    if (downloadDialog.dataset.kind === "icons" && name) draft.iconNames[filename] = name;
+    await scanResources();
+    status.textContent = "";
+    downloadDialog.close();
+  } catch (error) {
+    status.textContent = filename ? "Файл сохранён. Обновите список на вкладке «Ресурсы»."
+      : error.name === "TimeoutError" ? "Сервер не ответил за 30 секунд."
+      : error instanceof TypeError ? "Проверьте ссылку и подключение. Если сайт запрещает загрузку из браузера (CORS), добавьте файл вручную."
+      : error.message;
+  } finally {
+    for (const control of form.elements) control.disabled = false;
+    lockEditor(false);
+    if (!downloadDialog.open) message("Загружено · " + filename + (dirty() ? " · Есть несохранённые изменения" : ""));
+  }
+};
+
 $("scan").onclick = () => {
   draft.fontRevision = Math.max(Date.now(), draft.fontRevision + 1);
   updateStatus();
@@ -339,10 +559,11 @@ $("scan").onclick = () => {
 };
 
 $("save").onclick = async () => {
-  const invalid = controls.find(input => !input.validity.valid) ||
-    ($("durationSeconds").value !== "" && !$("durationSeconds").validity.valid ? $("durationSeconds") : null);
+  const invalid = [...controls, $("durationSeconds"), $("iconGap")].find(input => !input.validity.valid);
   if (invalid) {
     openTab(invalid.closest("section").id);
+    const advanced = invalid.closest("details");
+    if (advanced) advanced.open = true;
     invalid.reportValidity();
     return;
   }
@@ -351,6 +572,7 @@ $("save").onclick = async () => {
   if (problem >= 0) {
     openTab("messages");
     selectItem(problem);
+    $("durationSeconds").closest("details").open = true;
     $("durationSeconds").reportValidity();
     return;
   }
@@ -359,10 +581,16 @@ $("save").onclick = async () => {
   let failed = false;
   try {
     const config = RotatorConfig.normalize(draft);
-    result = await project.save(config);
+    const files = [...removals.values()];
+    result = await project.save(config, files);
     saved = config;
     recovery = false;
-    await showHistory().catch(() => { result = "Сохранено. Список копий недоступен."; });
+    if (files.length) {
+      removals.clear();
+      await scanResources().catch(() => { result = result || "Сохранено. Обновите список ресурсов."; });
+    }
+    await showHistory().catch(() => { result = result || "Сохранено. Список копий недоступен."; });
+    failed = Boolean(result);
   } catch (error) {
     failed = true;
     result = error.message;
