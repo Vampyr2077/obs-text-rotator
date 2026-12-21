@@ -35,16 +35,21 @@ class Rotator {
     this.baseline.style.display = "inline-block";
     this.onChange = onChange;
     root.classList.add("rotator");
-    root.innerHTML = '<div class="content"><span class="icon-frame"><img alt="" hidden></span><div class="copy"><div class="eyebrow"></div><div class="headline"></div><div class="subtitle"></div></div></div>';
+    root.innerHTML = '<div class="content"><span class="icon-frame" hidden><img alt="" hidden><video muted loop playsinline hidden aria-hidden="true"></video></span><div class="copy"><div class="eyebrow"></div><div class="headline"></div><div class="subtitle"></div></div></div>';
     this.content = root.firstChild;
     [this.iconFrame, this.copy] = this.content.children;
     this.icon = this.iconFrame.firstChild;
+    this.iconVideo = this.iconFrame.lastChild;
+    this.iconVideo.muted = true;
     this.iconSource = iconSource;
-    this.icon.onload = this.icon.onerror = event => {
-      this.icon.hidden = event.type === "error";
+    const mediaReady = event => {
+      if (event.target !== this.media || !this.currentIcon) return;
+      this.iconFrame.hidden = this.media.hidden = event.type === "error";
       this.fit();
       this.root.dispatchEvent(new Event("iconfit"));
     };
+    this.icon.onload = this.icon.onerror = mediaReady;
+    this.iconVideo.onloadeddata = this.iconVideo.onerror = mediaReady;
     [this.eyebrow, this.title, this.subtitle] = this.copy.children;
     document.addEventListener("rotatorfont", () => {
       if (!this.config) return;
@@ -58,6 +63,7 @@ class Rotator {
   }
 
   stop() {
+    this.iconVideo.pause();
     this.playing = false;
     this.pendingConfig = null;
     clearTimeout(this.timer);
@@ -142,13 +148,21 @@ class Rotator {
 
   show(item) {
     const src = item?.icon && this.iconSource(item.icon, this.config.fontRevision);
+    const isVideo = /\.webm$/i.test(item?.icon || "");
+    this.media = isVideo ? this.iconVideo : this.icon;
     if (src !== this.currentIcon) {
       this.currentIcon = src;
-      this.icon.hidden = true;
-      if (src) this.icon.src = src;
-      else this.icon.removeAttribute("src");
+      this.iconFrame.hidden = this.icon.hidden = this.iconVideo.hidden = true;
+      if (this.iconVideo.hasAttribute("src")) {
+        this.iconVideo.pause();
+        this.iconVideo.removeAttribute("src");
+        this.iconVideo.load();
+      }
+      this.icon.removeAttribute("src");
+      if (src) this.media.src = src;
     }
-    const mode = item?.iconMode || this.config.iconMode;
+    if (src && isVideo) this.iconVideo.play().catch(() => {});
+    const mode = isVideo ? "original" : item?.iconMode || this.config.iconMode;
     let tint = "";
     if (mode === "title") tint = this.config.textColor;
     if (mode === "custom") tint = item?.iconMode && item.iconColor || this.config.iconColor;
@@ -156,8 +170,8 @@ class Rotator {
     this.iconFrame.style.maskImage = src && tint ? 'url("' + src + '")' : "";
     this.icon.style.opacity = tint ? "0" : "";
     this.iconFrame.style.marginRight = (item?.iconGap ?? this.config.iconGap) + "px";
-    this.icon.style.height = Math.min(56, this.innerHeight) + "px";
-    this.icon.style.maxWidth = Math.floor(this.innerWidth * 0.3) + "px";
+    this.media.style.height = Math.min(56, this.innerHeight) + "px";
+    this.media.style.maxWidth = Math.floor(this.innerWidth * 0.3) + "px";
     this.eyebrow.textContent = item ? this.config.eyebrow.trim() : "";
     this.title.textContent = item?.title || "";
     this.subtitle.textContent = item?.subtitle?.trim() || "";
