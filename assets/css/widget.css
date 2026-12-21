@@ -25,8 +25,8 @@
 }
 .rotator .content { display: flex; align-items: center; width: max-content; max-width: 100%; }
 .rotator .icon-frame { flex: none; mask: none right center / contain no-repeat; }
-.rotator .icon-frame:has(img[hidden]) { display: none; }
-.rotator .icon-frame img { display: block; object-fit: contain; object-position: right center; }
+.rotator .icon-frame[hidden] { display: none; }
+.rotator .icon-frame :is(img, video):not([hidden]) { display: block; object-fit: contain; object-position: right center; }
 .rotator .copy { min-width: 0; }
 .rotator .headline { position: relative; }
 .rotator .copy > div {

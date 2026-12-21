@@ -74,7 +74,7 @@ function updatePreview(index = draft.items.indexOf(preview.queue?.[preview.index
   $("durationSeconds").placeholder = "Общий · " + draft.intervalSeconds;
   $("iconGap").placeholder = "Общий · " + draft.iconGap;
   $("iconGap").disabled = !$("icon").value;
-  $("itemTint").hidden = !$("icon").value;
+  $("itemTint").hidden = !$("icon").value || /\.webm$/i.test($("icon").value);
   $("itemSwatch").hidden = $("iconMode").value !== "custom";
   $("defaultSwatch").hidden = draft.iconMode !== "custom";
   $("backgroundSettings").hidden = !draft.backgroundEnabled;
@@ -171,6 +171,18 @@ function selectItem(index) {
   updatePreview(selected);
 }
 
+function mediaThumbnail(file, url) {
+  const media = /\.webm$/i.test(file) ? document.createElement("video") : new Image();
+  media.setAttribute("aria-hidden", "true");
+  if (media.tagName === "VIDEO") {
+    media.muted = true;
+    media.playsInline = true;
+    media.preload = "metadata";
+  } else media.alt = "";
+  media.src = url;
+  return media;
+}
+
 function renderIcons() {
   const name = draft.items[selected]?.icon || "";
   const select = $("icon");
@@ -185,10 +197,7 @@ function renderIcons() {
     const duplicate = counts.get(title) > 1;
     const option = new Option(duplicate ? title + " · " + file : title, file);
     option.title = file;
-    const thumb = new Image();
-    thumb.alt = "";
-    thumb.src = iconURLs.get(file);
-    option.prepend(thumb);
+    option.prepend(mediaThumbnail(file, iconURLs.get(file)));
     select.add(option);
   }
   if (name && !iconURLs.has(name)) select.add(new Option("Файл отсутствует · " + label(name), name));
@@ -315,7 +324,7 @@ async function scanResources() {
     if (entry.kind === "file" && /\.(woff2?|otf|ttf)$/i.test(entry.name)) fonts.push(await entry.getFile());
   }
   for await (const entry of project.icons.values()) {
-    if (entry.kind === "file" && /\.(png|svg|webp)$/i.test(entry.name)) icons.push(await entry.getFile());
+    if (entry.kind === "file" && RotatorConfig.isIcon(entry.name)) icons.push(await entry.getFile());
   }
   for (const url of iconURLs.values()) URL.revokeObjectURL(url);
   iconURLs.clear();
@@ -357,9 +366,7 @@ function renderResourceLists() {
     if (pending("icons", file)) continue;
     const row = document.createElement("div");
     row.className = "row";
-    const image = new Image();
-    image.alt = "";
-    image.src = url;
+    const image = mediaThumbnail(file, url);
     const label = document.createElement("label");
     const input = document.createElement("input");
     input.maxLength = 80;
@@ -508,42 +515,104 @@ $("copyPath").onclick = async () => {
   }
 };
 const downloadDialog = $("download");
+const downloadUrl = $("downloadUrl");
+const localIcon = $("localIcon");
+const localIconInput = $("localIconFile");
+const downloadStatus = $("downloadStatus");
+const cancelDownload = $("cancelDownload");
+let localIconFile;
+let pressedOnDownloadBackdrop = false;
+
+function selectLocalIcon(file) {
+  localIconFile = file;
+  if (file) downloadUrl.value = "";
+  downloadUrl.required = !file;
+  $("localIconName").textContent = file?.name || "или перетащите файл сюда";
+  downloadStatus.textContent = "";
+}
+
+$("chooseLocalIcon").onclick = () => localIconInput.click();
+localIconInput.onchange = () => {
+  if (localIconInput.files[0]) selectLocalIcon(localIconInput.files[0]);
+  localIconInput.value = "";
+};
+downloadUrl.oninput = () => selectLocalIcon(null);
+downloadDialog.ondragover = event => {
+  if (localIcon.hidden) return;
+  event.preventDefault();
+  const canDrop = !busy && event.dataTransfer.types.includes("Files");
+  event.dataTransfer.dropEffect = canDrop ? "copy" : "none";
+  localIcon.toggleAttribute("data-dragging", canDrop);
+};
+downloadDialog.ondragleave = event => {
+  if (!downloadDialog.contains(event.relatedTarget)) localIcon.removeAttribute("data-dragging");
+};
+downloadDialog.ondrop = event => {
+  if (localIcon.hidden) return;
+  event.preventDefault();
+  localIcon.removeAttribute("data-dragging");
+  if (busy) return;
+  const files = event.dataTransfer.files;
+  if (files.length === 1) selectLocalIcon(files[0]);
+  else downloadStatus.textContent = "Перетащите один файл из Проводника или вставьте прямую ссылку.";
+};
+
 for (const button of downloadButtons) {
   button.onclick = () => {
     const fonts = button.dataset.download === "fonts";
     downloadDialog.dataset.kind = button.dataset.download;
     $("downloadTitle").textContent = button.textContent;
-    $("downloadLabel").textContent = fonts ? "Ссылка на шрифт в Google Fonts" : "Прямая ссылка на PNG, WebP или SVG";
-    $("downloadUrl").placeholder = fonts ? "https://fonts.google.com/specimen/Roboto" : "https://example.com/icon.png";
-    $("downloadUrl").value = "";
+    $("downloadLabel").textContent = fonts ? "Ссылка на шрифт в Google Fonts" : "Прямая ссылка на PNG, WebP, SVG, GIF или WebM";
+    downloadUrl.placeholder = fonts ? "https://fonts.google.com/specimen/Roboto" : "https://example.com/icon.png";
+    downloadUrl.value = "";
+    localIcon.hidden = fonts;
+    localIcon.removeAttribute("data-dragging");
+    selectLocalIcon(null);
     $("downloadNameRow").hidden = fonts;
     $("downloadName").value = "";
-    $("downloadStatus").textContent = "";
+    $("downloadName").autofocus = !fonts;
+    downloadUrl.autofocus = fonts;
+    pressedOnDownloadBackdrop = false;
     downloadDialog.showModal();
   };
 }
-$("cancelDownload").onclick = () => downloadDialog.close();
+function isDownloadBackdrop(event) {
+  if (localIcon.hidden || event.target !== downloadDialog) return false;
+  const { left, right, top, bottom } = downloadDialog.getBoundingClientRect();
+  return event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom;
+}
+
+cancelDownload.onclick = () => downloadDialog.close();
+downloadDialog.onpointerdown = event => {
+  pressedOnDownloadBackdrop = isDownloadBackdrop(event);
+};
+downloadDialog.onclick = event => {
+  if (pressedOnDownloadBackdrop && isDownloadBackdrop(event)) cancelDownload.click();
+};
 downloadDialog.oncancel = event => { if (busy) event.preventDefault(); };
 $("downloadForm").onsubmit = async event => {
   event.preventDefault();
   if (busy) return;
   const form = event.currentTarget;
-  const status = $("downloadStatus");
-  status.textContent = "Загружаем и проверяем файл…";
+  const file = localIconFile;
+  const kind = downloadDialog.dataset.kind;
+  downloadStatus.textContent = file ? "Проверяем файл…" : "Загружаем и проверяем файл…";
   lockEditor(true);
   for (const control of form.elements) control.disabled = true;
   let filename;
   try {
-    filename = await downloadResource(downloadDialog.dataset.kind, $("downloadUrl").value, AbortSignal.timeout(30000));
+    const signal = AbortSignal.timeout(30000);
+    const resource = file ? await prepareIcon(file, file.name) : await downloadResource(kind, downloadUrl.value, signal);
+    filename = await saveResource(kind, resource, signal);
     const name = $("downloadName").value.trim();
-    if (downloadDialog.dataset.kind === "icons" && name) draft.iconNames[filename] = name;
+    if (kind === "icons" && name) draft.iconNames[filename] = name;
     await scanResources();
-    status.textContent = "";
+    downloadStatus.textContent = "";
     downloadDialog.close();
   } catch (error) {
-    status.textContent = filename ? "Файл сохранён. Обновите список на вкладке «Ресурсы»."
-      : error.name === "TimeoutError" ? "Сервер не ответил за 30 секунд."
-      : error instanceof TypeError ? "Проверьте ссылку и подключение. Если сайт запрещает загрузку из браузера (CORS), добавьте файл вручную."
+    downloadStatus.textContent = filename ? "Файл сохранён. Обновите список на вкладке «Ресурсы»."
+      : error.name === "TimeoutError" ? "Загрузка не завершилась за 30 секунд."
+      : !file && error instanceof TypeError ? "Проверьте ссылку и подключение. Если сайт блокирует загрузку (CORS), скачайте файл и выберите его здесь."
       : error.message;
   } finally {
     for (const control of form.elements) control.disabled = false;
