@@ -1,5 +1,7 @@
 "use strict";
 
+const resourceSizeLimit = 16 * 1024 * 1024;
+
 // Resolve specimen links to complete font files, including all available alphabets.
 const fontIndex = "https://raw.githubusercontent.com/expo/google-fonts/master/font-packages/font-directory/fontDirectory.json";
 let fontFamilies;
@@ -7,7 +9,6 @@ let fontFamilies;
 async function fetchResource(url, signal) {
   const response = await fetch(url, { signal, credentials: "omit", referrerPolicy: "no-referrer" });
   if (!response.ok) throw Error("Сервер вернул HTTP " + response.status + ". Проверьте ссылку.");
-  const limit = 16 * 1024 * 1024;
   const reader = response.body?.getReader();
   if (!reader) throw Error("Сервер вернул пустой файл.");
   const chunks = [];
@@ -16,7 +17,7 @@ async function fetchResource(url, signal) {
     const { done, value } = await reader.read();
     if (done) break;
     bytes += value.length;
-    if (bytes > limit) {
+    if (bytes > resourceSizeLimit) {
       await reader.cancel();
       throw Error("Размер файла превышает 16 МБ.");
     }
@@ -55,24 +56,51 @@ async function downloadFont(url, signal) {
   return { name, blob };
 }
 
-async function downloadIcon(url, signal) {
-  const file = await fetchResource(url, signal);
+async function prepareIcon(file, name) {
+  if (file.size > resourceSizeLimit) throw Error("Размер файла превышает 16 МБ.");
   const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
   const magic = String.fromCharCode(...header);
   let ext;
   if (magic.startsWith("\x89PNG\r\n\x1a\n")) ext = "png";
+  else if (magic.startsWith("GIF87a") || magic.startsWith("GIF89a")) ext = "gif";
   else if (magic.startsWith("RIFF") && magic.endsWith("WEBP")) ext = "webp";
+  else if (header[0] === 0x1a && header[1] === 0x45 && header[2] === 0xdf && header[3] === 0xa3 && /\.webm$/i.test(name)) ext = "webm";
   else if (/<svg[\s>]/i.test(await file.slice(0, 4096).text())) ext = "svg";
-  else throw Error("По ссылке нет иконки PNG, SVG или WebP.");
-  const base = decodeURIComponent(url.pathname.split("/").pop()).replace(/\.[^.]+$/, "") || "icon";
+  else throw Error("Поддерживаются изображения PNG, SVG, WebP, GIF и видео WebM.");
+  const base = name.replace(/\.[^.]+$/, "") || "icon";
   if (ext === "svg") return { name: base + ".svg", blob: file };
-  const blob = file.slice(0, file.size, "image/" + ext);
+  const mime = ext === "webm" ? "video/webm" : "image/" + ext;
+  const blob = file.slice(0, file.size, mime);
+  if (ext === "webm") {
+    const video = document.createElement("video");
+    video.muted = true;
+    video.playsInline = true;
+    video.src = URL.createObjectURL(blob);
+    try {
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(Error("timeout")), 10000);
+        video.onloadeddata = () => {
+          clearTimeout(timer);
+          if (video.videoWidth && video.videoHeight) resolve();
+          else reject(Error("missing video"));
+        };
+        video.onerror = () => { clearTimeout(timer); reject(Error("decode")); };
+        video.load();
+      });
+    } catch {
+      throw Error("Не удалось открыть видео WebM. Проверьте контейнер и кодек.");
+    } finally {
+      URL.revokeObjectURL(video.src);
+      video.removeAttribute("src");
+    }
+    return { name: base + ".webm", blob };
+  }
   const image = new Image();
   image.src = URL.createObjectURL(blob);
   try {
     await image.decode();
   } catch {
-    throw Error("Не удалось открыть изображение. Проверьте прямую ссылку.");
+    throw Error("Не удалось открыть изображение. Проверьте файл.");
   } finally {
     URL.revokeObjectURL(image.src);
   }
@@ -82,7 +110,11 @@ async function downloadIcon(url, signal) {
 async function downloadResource(kind, link, signal) {
   const url = new URL(link);
   if (url.protocol !== "https:" || url.username || url.password) throw Error("Используйте HTTPS-ссылку без логина и пароля.");
-  const { name, blob } = await (kind === "fonts" ? downloadFont(url, signal) : downloadIcon(url, signal));
+  if (kind === "fonts") return downloadFont(url, signal);
+  return prepareIcon(await fetchResource(url, signal), decodeURIComponent(url.pathname.split("/").pop()));
+}
+
+async function saveResource(kind, { name, blob }, signal) {
   const dot = name.lastIndexOf(".");
   const stem = name.slice(0, dot).replace(/[^\p{L}\p{N} _-]/gu, "_").trim().slice(0, 100) || "file";
   const extension = name.slice(dot);

@@ -30,10 +30,15 @@ class FakeElement {
     copy.children = [new FakeElement(), new FakeElement(), new FakeElement()];
     const frame = new FakeElement();
     frame.firstChild = new FakeElement();
+    frame.lastChild = new FakeElement();
     this.firstChild.children = [frame, copy];
   }
 
   removeAttribute(name) { delete this[name]; }
+  hasAttribute(name) { return name in this; }
+  pause() { this.paused = true; }
+  play() { this.paused = false; return Promise.resolve(); }
+  load() {}
 
   animate() {
     throw new Error("Animations are disabled in scheduler tests.");
@@ -187,6 +192,42 @@ test("rounded backgrounds and padding preserve legacy spacing and limit icon hei
   assert.equal(h.root.style.borderRadius, "16px");
   assert.equal(player.icon.style.height, "50px");
   assert.throws(() => h.Config.normalize({ items, paddingX: -1 }));
+});
+
+test("legacy empty icon fields and GIF/WebM attachments survive JSON round trips", () => {
+  const { Config } = createHarness();
+  const cfg = Config.normalize({
+    items: [{ title: "A", icon: "", iconMode: "", iconGap: null, iconColor: null },
+      { title: "B", icon: "logo.GIF" }, { title: "C", icon: "video.webm" },
+      { title: "D", icon: "../other.webm" }],
+    iconNames: { "logo.GIF": "Logo", "video.webm": "Video" }, barShape: "mug"
+  });
+  assert.equal(cfg.items[0].iconMode, "");
+  assert.equal(cfg.items[0].iconGap, null);
+  assert.equal(cfg.items[0].iconColor, null);
+  assert.equal(cfg.items[1].icon, "logo.GIF");
+  assert.equal(cfg.items[2].icon, "video.webm");
+  assert.equal(cfg.items[3].icon, "");
+  assert.equal(cfg.iconNames["video.webm"], "Video");
+  assert.equal(cfg.barShape, "mug");
+  assert.equal(JSON.stringify(Config.normalize(JSON.parse(JSON.stringify(cfg)))), JSON.stringify(cfg));
+});
+
+test("WebM keeps its own colors, respects padding and releases playback on a GIF row", () => {
+  const h = createHarness();
+  const player = new h.Rotator(h.root);
+  const cfg = config(h.Config, [{ title: "A", icon: "clip.webm" }, { title: "B", icon: "logo.gif" }],
+    { iconMode: "custom", paddingY: 24 });
+  player.start(cfg, false);
+  assert.equal(player.iconVideo.muted, true);
+  assert.equal(player.iconVideo.paused, false);
+  assert.equal(player.iconVideo.style.height, "42px");
+  assert.equal(player.iconFrame.style.maskImage, "");
+  player.step(1);
+  assert.equal(player.iconVideo.paused, true);
+  assert.equal(player.iconVideo.hasAttribute("src"), false);
+  assert.match(player.icon.src, /logo\.gif/);
+  assert.equal(player.iconFrame.style.backgroundColor, cfg.iconColor);
 });
 
 test("icons use local filenames and allow a zero gap override", () => {

@@ -35,7 +35,7 @@ const RotatorConfig = (() => {
     titleWeight: [100, 900], subtitleWeight: [100, 900], letterSpacing: [-3, 15], lineGap: [0, 100]
   };
   const choices = {
-    barShape: ["rounded", "pill", "bar", "tree"], barFill: ["horizontal", "vertical"],
+    barShape: ["rounded", "pill", "bar", "tree", "mug"], barFill: ["horizontal", "vertical"],
     backgroundType: ["solid", "gradient", "glass", "fade"],
     fadeDirection: ["both", "left", "right"],
     iconMode: ["original", "title", "custom"],
@@ -101,7 +101,7 @@ const RotatorConfig = (() => {
     return result;
   }
   function isIcon(file) {
-    return typeof file === "string" && /^[^/\\]+\.(svg|png|webp)$/i.test(file);
+    return typeof file === "string" && /^[^/\\]+\.(svg|png|webp|gif|webm)$/i.test(file);
   }
   function resourceUsage(config, kind, name) {
     const uses = [];
@@ -128,5 +128,5 @@ const RotatorConfig = (() => {
       delete config.iconNames[name];
     }
   }
-  return { normalize, defaults: () => normalize(defaults), limits, resourceUsage, detachResource };
+  return { normalize, defaults: () => normalize(defaults), limits, resourceUsage, detachResource, isIcon };
 })();

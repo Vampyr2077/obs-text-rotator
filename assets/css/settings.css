@@ -69,7 +69,7 @@ input, select { background: #15161d; width: 100%; }
   select option::checkmark { order: 1; margin-left: auto; color: var(--accent); }
   #icon > button { display: contents; }
   #icon selectedcontent { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  #icon img { flex: none; width: 24px; height: 24px; object-fit: contain; border-radius: 4px; background: #83839866; }
+  #icon :is(img, video) { flex: none; width: 24px; height: 24px; object-fit: contain; border-radius: 4px; background: #83839866; }
   #icon::picker(select) { max-width: min(460px, 94vw); }
 }
 input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: #b799ff; }
@@ -215,9 +215,12 @@ footer .row { justify-content: flex-end; }
 #fontList span { flex: 1; min-width: 0; }
 #downloadForm { display: grid; gap: 18px; }
 #downloadForm .row { justify-content: flex-end; }
+#localIcon { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 10px; min-height: 137px; padding: 12px; border: 1px dashed var(--line); border-radius: 10px; }
+#localIcon[data-dragging] { border-color: currentColor; }
+#localIconName { overflow-wrap: anywhere; }
 #downloadStatus:empty { display: none; }
 #history button { text-align: left; }
-#iconList img { width: 36px; height: 36px; object-fit: contain; }
+#iconList :is(img, video) { width: 36px; height: 36px; object-fit: contain; }
 #iconList .row { flex-wrap: nowrap; }
 #iconList label { flex: 1; color: var(--muted); font-size: 13px; }
 #iconList input { color: #f3f3fa; }
