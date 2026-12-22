@@ -6,6 +6,30 @@ let fontSequence = 0;
 function iconSource(name, revision = 0) {
   return window.rotatorIconURLs?.get(name) || "data/icons/" + encodeURIComponent(name) + "?v=" + revision;
 }
+function rgbaColor(hex, opacity) {
+  const value = Number.parseInt(hex.slice(1), 16);
+  return `rgba(${value >> 16}, ${(value >> 8) & 255}, ${value & 255}, ${opacity})`;
+}
+function widgetBackground(config) {
+  if (!config.backgroundEnabled || config.backgroundType === "none") return "transparent";
+  const opacity = config.backgroundOpacity / 100;
+  if (opacity <= 0) return "transparent";
+  if (config.backgroundType === "solid") return rgbaColor(config.backgroundColor, opacity);
+  if (config.backgroundType === "gradient") {
+    return `linear-gradient(${config.gradientAngle}deg, ${rgbaColor(config.gradientStartColor, opacity)}, ${rgbaColor(config.gradientEndColor, opacity)})`;
+  }
+  if (config.backgroundType === "glass") {
+    const shine = config.glassShine / 100 * opacity;
+    return `linear-gradient(135deg, rgba(255, 255, 255, ${shine}), transparent 58%), ${rgbaColor(config.glassColor, opacity)}`;
+  }
+  const color = config.fadeColor;
+  const clear = rgbaColor(color, 0);
+  const solid = rgbaColor(color, opacity);
+  const width = config.fadeWidth;
+  if (config.fadeDirection === "left") return `linear-gradient(90deg, ${clear}, ${solid} ${width}%, ${solid} 100%)`;
+  if (config.fadeDirection === "right") return `linear-gradient(90deg, ${solid} 0%, ${solid} ${100 - width}%, ${clear})`;
+  return `linear-gradient(90deg, ${clear}, ${solid} ${width}%, ${solid} ${100 - width}%, ${clear})`;
+}
 function prepareFont(name, file, refresh = false) {
   if (!name || (loadedFonts.has(name) && !refresh)) return;
   const oldFamily = loadedFonts.get(name);
@@ -35,8 +59,9 @@ class Rotator {
     this.root = root;
     this.onChange = onChange;
     root.classList.add("rotator");
-    root.innerHTML = '<div class="content"><span class="icon-frame"><img alt="" hidden><video aria-hidden="true" muted loop playsinline hidden></video></span><div class="copy"><div class="eyebrow"></div><div class="headline"></div><div class="subtitle"></div></div></div>';
-    this.content = root.firstChild;
+    root.innerHTML = '<div class="season-effects" aria-hidden="true"></div><div class="content"><span class="icon-frame"><img alt="" hidden><video aria-hidden="true" muted loop playsinline hidden></video></span><div class="copy"><div class="eyebrow"></div><div class="headline"></div><div class="subtitle"></div></div></div>';
+    this.seasonLayer = root.children?.[0] || root.firstChild;
+    this.content = root.children?.[1] || root.firstChild;
     [this.iconFrame, this.copy] = this.content.children;
     this.icon = this.iconFrame.firstChild;
     this.iconVideo = this.iconFrame.querySelector?.("video") || {
@@ -102,16 +127,23 @@ class Rotator {
 
   configure(config, includeDisabled = this.includeDisabled || false) {
     this.config = config;
+    this.palette = RotatorConfig.seasonProfiles[config.seasonProfile] || null;
+    this.setSeason(config.seasonProfile);
     this.includeDisabled = includeDisabled;
     this.queue = config.items.filter(item => (includeDisabled || item.enabled) && item.title.trim());
-    const opacity = config.backgroundEnabled ? config.backgroundOpacity / 100 : 0;
-    this.root.style.backgroundColor = config.backgroundColor + Math.round(opacity * 255).toString(16).padStart(2, "0");
+    const background = this.palette && !config.seasonBackgroundCustom ? this.palette : config;
+    this.root.style.background = widgetBackground(background);
+    const edgeOpacity = background.backgroundType === "glass" ? background.glassBorder / 100 : 0;
+    this.root.style.setProperty("--panel-edge", edgeOpacity ? `inset 0 0 0 1px rgba(255, 255, 255, ${edgeOpacity})` : "none");
+    this.root.style.setProperty("--panel-opacity", "1");
     this.root.style.textAlign = config.textAlign;
     this.root.style.width = config.width + "px";
     this.root.style.height = config.height + "px";
-    this.eyebrow.style.color = config.accentColor;
-    this.title.style.color = config.textColor;
-    this.subtitle.style.color = config.mutedColor;
+    this.root.style.borderRadius = config.cornerRadius + "px";
+    this.root.style.setProperty("--season-fall", (config.height + 24) + "px");
+    this.eyebrow.style.color = this.palette?.accentColor || config.accentColor;
+    this.title.style.color = this.palette?.textColor || config.textColor;
+    this.subtitle.style.color = this.palette?.mutedColor || config.mutedColor;
     this.subtitle.style.textDecoration = config.subtitleUnderline ? "underline" : "none";
     this.title.style.letterSpacing = config.letterSpacing + "px";
     this.title.style.fontWeight = config.titleWeight;
@@ -119,6 +151,30 @@ class Rotator {
     const font = name => loadedFonts.has(name) ? loadedFonts.get(name) + ', "Segoe UI", sans-serif' : "inherit";
     this.title.style.fontFamily = font(config.titleFont);
     this.subtitle.style.fontFamily = font(config.separateSubtitleFont ? config.subtitleFont : config.titleFont);
+  }
+
+  setSeason(season) {
+    if (season === this.activeSeason) return;
+    this.activeSeason = season;
+    this.root.dataset.season = season;
+    if (!this.seasonLayer?.replaceChildren) return;
+    this.seasonLayer.replaceChildren();
+    if (!RotatorConfig.seasonProfiles[season]) return;
+    const count = season === "summer" ? 9 : 14;
+    for (let i = 0; i < count; i++) {
+      const particle = document.createElement("i");
+      particle.className = "season-particle";
+      particle.style.left = ((i * 47 + 7) % 100) + "%";
+      particle.style.animationDelay = "-" + ((i * 1.37) % 8).toFixed(2) + "s";
+      particle.style.animationDuration = (7 + (i % 6) * 1.4) + "s";
+      const drift = (i % 2 ? 1 : -1) * (12 + (i % 5) * 9);
+      const spin = (i % 2 ? 1 : -1) * (260 + (i % 4) * 90);
+      particle.style.setProperty("--drift", drift + "px");
+      particle.style.setProperty("--reverse-drift", -drift + "px");
+      particle.style.setProperty("--spin", spin + "deg");
+      particle.style.setProperty("--half-spin", spin / 2 + "deg");
+      this.seasonLayer.append(particle);
+    }
   }
 
   show(item) {
@@ -142,10 +198,11 @@ class Rotator {
     }
     const mode = item?.iconMode || this.config.iconMode;
     let tint = "";
-    if (mode === "title") tint = this.config.textColor;
-    if (mode === "custom") tint = item?.iconMode && item.iconColor || this.config.iconColor;
+    if (mode === "title") tint = this.palette?.textColor || this.config.textColor;
+    if (mode === "custom") tint = this.palette?.iconColor || item?.iconMode && item.iconColor || this.config.iconColor;
     this.iconFrame.style.backgroundColor = tint;
     this.iconFrame.style.maskImage = src && tint && !isVideo ? 'url("' + src + '")' : "";
+    this.iconFrame.style.height = Math.min(56, this.root.clientHeight) + "px";
     this.icon.style.opacity = tint ? "0" : "";
     this.iconVideo.style.opacity = "";
     this.iconFrame.style.marginRight = (item?.iconGap ?? this.config.iconGap) + "px";
@@ -246,7 +303,7 @@ class Rotator {
       fade: "none"
     };
     const frames = [{ opacity: 0, transform: transforms[animation] }, { opacity: 1, transform: "none" }];
-    this.effect = this.copy.animate(entering ? frames : frames.reverse(), { duration: motionDurationMs, easing: "ease" });
+    this.effect = this.content.animate(entering ? frames : frames.reverse(), { duration: motionDurationMs, easing: "ease" });
     this.effect.onfinish = event => {
       if (event.target === this.effect) done();
     };

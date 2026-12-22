@@ -13,7 +13,7 @@ const storageSource = fs.readFileSync(path.join(root, "assets/js/storage.js"), "
 
 class FakeElement {
   constructor() {
-    this.style = {};
+    this.style = { setProperty() {} };
     this.dataset = {};
     this.children = [];
     this.classList = { add() {}, remove() {} };
@@ -173,6 +173,20 @@ test("configuration normalizes stable IDs and rejects invalid dimensions and mes
   assert.throws(() => Config.normalize({ items: [], width: 500.5 }), /width/);
   assert.throws(() => Config.normalize({ items: [], height: 51 }), /height/);
   assert.throws(() => Config.normalize({ items: Array.from({ length: 101 }, () => legacy) }), /100/);
+});
+
+test("personal profiles keep complete normalized settings without an arbitrary count limit", () => {
+  const { Config } = createHarness();
+  const base = Config.defaults();
+  const profiles = [{ id: "valorant", name: "Valorant", settings: { ...base, width: 800, items: [{ id: "v", title: "Ranked" }] } }];
+  const normalized = Config.normalize({ ...base, profiles });
+  assert.equal(normalized.profiles.length, 1);
+  assert.equal(normalized.profiles[0].settings.width, 800);
+  assert.equal(normalized.profiles[0].settings.items[0].title, "Ranked");
+  assert.equal("profiles" in normalized.profiles[0].settings, false);
+  const manyProfiles = Array.from({ length: 6 }, (_, index) => ({ ...profiles[0], id: "p" + index, name: "Profile " + index }));
+  assert.equal(Config.normalize({ ...base, profiles: manyProfiles }).profiles.length, 6);
+  assert.throws(() => Config.normalize({ ...base, profiles: [profiles[0], { ...profiles[0], id: "other", name: "VALORANT" }] }), /уникальными/);
 });
 
 test("preview includes disabled rows while normal widget queue skips them", () => {

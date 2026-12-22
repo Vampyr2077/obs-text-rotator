@@ -11,6 +11,7 @@ let draft = structuredClone(saved);
 let selected = 0;
 let busy = false;
 let recovery = false;
+let selectedPresetId = "";
 let resources = [];
 let iconURLs = new Map();
 window.rotatorIconURLs = iconURLs;
@@ -41,6 +42,34 @@ function dirty() {
   return JSON.stringify(saved) !== JSON.stringify(draft);
 }
 
+function syncBackgroundControls() {
+  const seasonal = draft.seasonProfile !== "none";
+  const custom = !seasonal || draft.seasonBackgroundCustom;
+  const seasonNames = { winter: "зимний", spring: "весенний", summer: "летний", autumn: "осенний" };
+  field("seasonBackgroundCustom").checked = draft.seasonBackgroundCustom;
+  $("seasonBackgroundOverride").hidden = !seasonal;
+  $("seasonBackgroundNote").hidden = !seasonal || custom;
+  $("seasonBackgroundNote").textContent = `Используется фон ${seasonNames[draft.seasonProfile] || "сезонного"} профиля. Включите настройку, чтобы изменить его.`;
+  $("backgroundTypeRow").hidden = !custom;
+  const type = draft.backgroundType;
+  $("backgroundSettings").hidden = !custom || type === "none";
+  for (const group of document.querySelectorAll("[data-background]")) group.hidden = !custom || group.dataset.background !== type;
+  const opacity = $("backgroundAlpha");
+  opacity.value = draft.backgroundOpacity;
+  opacity.disabled = !custom || type === "none";
+  opacity.nextElementSibling.textContent = draft.backgroundOpacity + "%";
+  field("backgroundOpacity").value = draft.backgroundOpacity;
+}
+
+function syncRangeOutputs() {
+  const suffix = { gradientAngle: "°", glassShine: "%", glassBorder: "%", fadeWidth: "%", backgroundOpacity: "%" };
+  for (const input of controls) {
+    if (input.type !== "range") continue;
+    const output = input.nextElementSibling;
+    if (output?.tagName === "OUTPUT") output.textContent = input.value + (suffix[input.dataset.key] || "");
+  }
+}
+
 function updateStatus() {
   const changed = dirty();
   $("undo").disabled = !changed || busy;
@@ -52,6 +81,14 @@ function updateStatus() {
 }
 
 function updatePreview() {
+  syncBackgroundControls();
+  syncRangeOutputs();
+  const seasonalColors = draft.seasonProfile !== "none";
+  for (const key of ["textColor", "mutedColor", "accentColor", "iconColor"]) {
+    const input = field(key);
+    input.disabled = seasonalColors;
+    if (input.nextElementSibling?.classList.contains("color-swatch")) input.nextElementSibling.disabled = seasonalColors;
+  }
   const wasPlaying = preview.playing;
   const current = preview.queue?.[preview.index];
   const currentSelection = current ? draft.items.findIndex(item => item.id === current.id) : selected;
@@ -76,6 +113,91 @@ function action(text, label, handler) {
   button.onclick = handler;
   return button;
 }
+
+function syncPresetButtons() {
+  const selectedPreset = draft.profiles.find(profile => profile.id === selectedPresetId);
+  $("profileSelect").disabled = busy;
+  $("presetName").disabled = busy;
+  $("presetSave").disabled = busy;
+  $("presetUpdate").disabled = busy || !selectedPreset;
+  $("presetDelete").disabled = busy || !selectedPreset;
+}
+
+function renderPresets() {
+  const select = $("profileSelect");
+  select.replaceChildren(new Option("Сохранённая конфигурация", ""));
+  for (const profile of draft.profiles) select.add(new Option(profile.name, profile.id));
+  select.value = selectedPresetId;
+  const active = draft.profiles.find(profile => profile.id === selectedPresetId);
+  $("presetName").value = active?.name || "";
+  syncPresetButtons();
+}
+
+function presetSettings() {
+  return RotatorConfig.normalizeSettings(structuredClone(draft));
+}
+
+function validPresetName(name, excludeId = "") {
+  const clean = name.trim();
+  if (!clean || clean.length > 40) return "Укажите название пресета длиной до 40 символов.";
+  if (draft.profiles.some(profile => profile.id !== excludeId && profile.name.toLocaleLowerCase("ru") === clean.toLocaleLowerCase("ru"))) {
+    return "Пресет с таким названием уже существует.";
+  }
+  return "";
+}
+
+$("profileSelect").onchange = () => {
+  const id = $("profileSelect").value;
+  if (!id) {
+    if (dirty() && !confirm("Загрузить сохранённую конфигурацию и заменить текущие несохранённые настройки?")) return renderPresets();
+    selectedPresetId = "";
+    loadDraft(saved);
+    updatePreview();
+    renderPresets();
+    return;
+  }
+  const profile = draft.profiles.find(item => item.id === id);
+  if (!profile) return renderPresets();
+  if (dirty() && !confirm("Заменить текущие несохранённые настройки пресетом «" + profile.name + "»?")) return renderPresets();
+  loadDraft({ ...structuredClone(profile.settings), profiles: structuredClone(draft.profiles) }, id);
+  updatePreview();
+  message("Пресет «" + profile.name + "» загружен. Для применения в OBS нажмите «Сохранить».");
+};
+
+$("presetSave").onclick = () => {
+  const name = $("presetName").value.trim();
+  const problem = validPresetName(name);
+  if (problem) return $("presetStatus").textContent = problem;
+  const id = crypto.randomUUID ? crypto.randomUUID() : "preset-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+  draft.profiles.push({ id, name, settings: presetSettings() });
+  selectedPresetId = id;
+  renderPresets();
+  $("presetStatus").textContent = "Пресет сохранён в черновике. Нажмите «Сохранить», чтобы записать его в data/config.json.";
+  updateStatus();
+};
+
+$("presetUpdate").onclick = () => {
+  const profile = draft.profiles.find(item => item.id === selectedPresetId);
+  if (!profile) return;
+  const name = $("presetName").value.trim();
+  const problem = validPresetName(name, profile.id);
+  if (problem) return $("presetStatus").textContent = problem;
+  profile.name = name;
+  profile.settings = presetSettings();
+  renderPresets();
+  $("presetStatus").textContent = "Пресет обновлён в черновике. Нажмите «Сохранить», чтобы записать его в data/config.json.";
+  updateStatus();
+};
+
+$("presetDelete").onclick = () => {
+  const profile = draft.profiles.find(item => item.id === selectedPresetId);
+  if (!profile || !confirm("Удалить пресет «" + profile.name + "»?")) return;
+  draft.profiles = draft.profiles.filter(item => item.id !== profile.id);
+  selectedPresetId = "";
+  renderPresets();
+  $("presetStatus").textContent = "Пресет удалён из черновика. Нажмите «Сохранить», чтобы записать изменение.";
+  updateStatus();
+};
 
 function newItemId() {
   return crypto.randomUUID ? crypto.randomUUID() : "item-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
@@ -127,6 +249,7 @@ function selectItem(index) {
   $("iconGap").value = item?.iconGap ?? draft.iconGap;
   $("iconMode").value = item?.iconMode ?? "";
   $("iconColor").value = item?.iconColor ?? draft.iconColor;
+  refreshAllColors();
   renderIcons();
   renderList();
   updatePreview(selected);
@@ -168,8 +291,10 @@ function renderFonts() {
   }
 }
 
-function loadDraft(config) {
+function loadDraft(config, presetId = "") {
   draft = structuredClone(config);
+  if (!Array.isArray(draft.profiles)) draft.profiles = [];
+  selectedPresetId = presetId;
   renderFonts();
   for (const input of controls) {
     const value = draft[input.dataset.key];
@@ -177,6 +302,7 @@ function loadDraft(config) {
     else input.value = value;
   }
   refreshAllColors();
+  renderPresets();
   selectItem(0);
 }
 
@@ -199,10 +325,48 @@ for (const input of controls) {
     input.required = true;
   }
   const commitControl = () => {
+    const previousSeason = key === "seasonProfile" ? draft.seasonProfile : "none";
     if (input.type === "number" || input.type === "range") draft[key] = input.valueAsNumber;
     else if (input.type === "checkbox") draft[key] = input.checked;
     else if (key === "autoFit") draft[key] = input.value === "true";
     else draft[key] = input.value;
+    if (key === "seasonProfile" && previousSeason !== "none") {
+      const oldPreset = RotatorConfig.seasonProfiles[previousSeason];
+      const wasLegacyColorPreset = oldPreset && ["textColor", "mutedColor", "accentColor", "iconColor"].every(field => draft[field] === oldPreset[field]);
+      if (wasLegacyColorPreset) {
+        const defaults = RotatorConfig.defaults();
+        for (const field of ["textColor", "mutedColor", "accentColor", "iconColor"]) draft[field] = defaults[field];
+        const backgroundFields = ["backgroundType", "backgroundColor", "backgroundEnabled", "backgroundOpacity"];
+        if (backgroundFields.every(field => draft[field] === oldPreset[field])) {
+          for (const field of backgroundFields) draft[field] = defaults[field];
+        }
+        for (const control of controls) {
+          const value = draft[control.dataset.key];
+          if (value == null) continue;
+          if (control.type === "checkbox") control.checked = value;
+          else control.value = value;
+        }
+        refreshAllColors();
+      }
+    }
+    if (key === "seasonProfile") draft.seasonBackgroundCustom = false;
+    if (key === "seasonBackgroundCustom" && draft.seasonBackgroundCustom && draft.seasonProfile !== "none") {
+      const preset = RotatorConfig.seasonProfiles[draft.seasonProfile];
+      for (const field of ["backgroundType", "backgroundColor", "backgroundEnabled", "backgroundOpacity", "gradientStartColor", "gradientEndColor", "gradientAngle", "glassColor", "glassShine", "glassBorder", "fadeColor", "fadeDirection", "fadeWidth"]) {
+        if (Object.hasOwn(preset, field)) draft[field] = preset[field];
+      }
+      for (const control of controls) {
+        const value = draft[control.dataset.key];
+        if (value == null) continue;
+        if (control.type === "checkbox") control.checked = value;
+        else control.value = value;
+      }
+      refreshAllColors();
+    }
+    if (key === "backgroundType") draft.backgroundEnabled = draft.backgroundType !== "none";
+    else if (["backgroundColor", "gradientStartColor", "gradientEndColor", "gradientAngle", "glassColor", "glassShine", "glassBorder", "fadeColor", "fadeDirection", "fadeWidth", "backgroundOpacity"].includes(key) && draft.backgroundType !== "none") {
+      draft.backgroundEnabled = true;
+    }
     if (input.validity.valid) updatePreview();
     else {
       updateStatus();
@@ -212,6 +376,15 @@ for (const input of controls) {
   if (input.tagName === "SELECT") input.addEventListener("change", commitControl);
   else input.addEventListener("input", commitControl);
 }
+
+const backgroundAlpha = $("backgroundAlpha");
+backgroundAlpha.min = "0";
+backgroundAlpha.max = "100";
+backgroundAlpha.oninput = () => {
+  draft.backgroundOpacity = backgroundAlpha.valueAsNumber;
+  draft.backgroundEnabled = draft.backgroundType !== "none";
+  updatePreview();
+};
 
 for (const key of ["title", "subtitle", "enabled", "durationSeconds"]) {
   const input = $(key);
@@ -358,6 +531,7 @@ async function showHistory() {
 function lockEditor(value) {
   busy = value;
   document.querySelector(".controls").inert = value;
+  syncPresetButtons();
   for (const id of ["choose", "reconnect", "connection"]) $(id).disabled = value;
   updateStatus();
 }

@@ -36,6 +36,16 @@
       <button data-tab="resources">Ресурсы</button>
       <button data-tab="preferences">Настройки</button>
     </nav>
+    <section id="presetBar" class="panel preset-bar" aria-label="Личные пресеты">
+      <label>Профиль для игры<select id="profileSelect"><option value="">Сохранённая конфигурация</option></select></label>
+      <label>Название пресета<input id="presetName" maxlength="40" placeholder="Например, Valorant"></label>
+      <div class="row preset-actions">
+        <button id="presetSave">Сохранить как пресет</button>
+        <button id="presetUpdate" disabled>Обновить выбранный</button>
+        <button id="presetDelete" disabled>Удалить</button>
+      </div>
+      <p id="presetStatus">Пресеты сохраняют надписи и все настройки виджета. Выбор сохранённой конфигурации вернёт последние записанные настройки. Для применения изменений в OBS нажмите «Сохранить».</p>
+    </section>
     <div class="workspace">
       <div class="panel controls">
         <section id="messages">
@@ -86,6 +96,19 @@
         <section id="appearance" hidden>
           <h2>Оформление</h2>
           <details class="advanced" open>
+            <summary>Сезонный профиль</summary>
+            <div>
+              <label>Профиль виджета<select data-key="seasonProfile">
+                <option value="none">Без сезона</option>
+                <option value="winter">Зима · снег</option>
+                <option value="spring">Весна · лепестки</option>
+                <option value="summer">Лето · светлячки</option>
+                <option value="autumn">Осень · листья</option>
+              </select></label>
+              <p>Профиль задаёт сезонные цвета, фон и эффект. При выборе «Без сезона» используются обычные настройки фона.</p>
+            </div>
+          </details>
+          <details class="advanced" open>
             <summary>Текст и цвета</summary>
             <div>
               <label>Выравнивание<select data-key="textAlign"><option value="left">Слева</option><option value="center">По центру</option><option value="right">Справа</option></select></label>
@@ -113,13 +136,15 @@
           <details class="advanced">
             <summary>Фон</summary>
             <div>
-              <label>Тип фона<select data-key="backgroundType">
-                <option value="none">Отсутствует</option>
-                <option value="solid">Однотонный</option>
-                <option value="gradient">Градиент</option>
-                <option value="glass">Матовое стекло</option>
-                <option value="fade">Затухание к краям</option>
-              </select></label>
+              <label id="seasonBackgroundOverride" class="check" hidden><input type="checkbox" data-key="seasonBackgroundCustom">Настроить фон профиля</label>
+              <p id="seasonBackgroundNote" hidden></p>
+              <label id="backgroundTypeRow">Тип фона<select data-key="backgroundType">
+                  <option value="none">Отсутствует</option>
+                  <option value="solid">Однотонный</option>
+                  <option value="gradient">Градиент</option>
+                  <option value="glass">Матовое стекло</option>
+                  <option value="fade">Затухание к краям</option>
+                </select></label>
               <div id="backgroundSettings" hidden>
                 <div data-background="solid">
                   <div>Цвет фона<input aria-label="Цвет фона" type="color" data-key="backgroundColor"></div>

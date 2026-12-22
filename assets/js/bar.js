@@ -46,7 +46,8 @@ function buildBarCss(c, font) {
   const trackRules = ["box-sizing: border-box", ...box, "background: var(--rt-track)", "border-radius: " + radius, "overflow: hidden"];
   if (c.barTextInside && !mug) trackRules.push("position: relative");
   if (tree) trackRules.push("clip-path: " + barPolygon(vertical));
-  else if (mug) trackRules.push("position: relative", "clip-path: " + barMugPolygon(false));
+  else if (mug) trackRules.push("position: relative", "clip-path: " + barMugPolygon(false),
+    "mask: radial-gradient(ellipse 6.5% 18% at 85.5% 50%, transparent 96%, #000 100%)");
   else if (c.barGlow > 0) trackRules.push("box-shadow: 0 0 " + c.barGlow + "px var(--rt-fill)");
   lines.push(rule(track, trackRules));
   const fillRules = ["height: 100%", "background: linear-gradient(90deg, var(--rt-fill), var(--rt-fill-end))", "border-radius: 0"];
@@ -56,11 +57,6 @@ function buildBarCss(c, font) {
       "transform-origin: bottom left", "transform: rotate(-90deg) scaleX(" + ratio + ")");
   }
   lines.push(rule(fill, fillRules));
-  if (mug) {
-    const hole = ["left: 79%", "top: 32%", "width: 13%", "height: 36%"];
-    lines.push(rule(track + "::after", ["content: \"\"", "position: absolute", ...hole,
-      "background: var(--rt-track)", "border-radius: 9999px", "pointer-events: none"]));
-  }
   const textRules = ["color: var(--rt-text)"];
   if (family) textRules.push("font-family: " + family);
   if (c.barTextInside) {
@@ -86,7 +82,8 @@ function buildBarCss(c, font) {
         "justify-content: center", "box-sizing: border-box", "margin: 0", "max-width: none", "padding: 2%",
         "font-size: clamp(8px, 3vw, 22px)", "line-height: 1.12", "white-space: normal", "overflow: hidden",
         "overflow-wrap: anywhere", "text-align: center");
-      if (vertical) textRules.push("transform: rotate(90deg)");
+      if (vertical) textRules.push("inset: auto", "left: 50%", "top: 50%", "width: var(--rt-w)", "height: var(--rt-h)",
+        "transform: translate(-50%, -50%) rotate(90deg)");
     }
   }
   lines.push(rule(text, textRules));
@@ -148,21 +145,9 @@ function applyBarPercent() {
   const doc = $("barFrame").contentDocument;
   if (!doc) return;
   try {
-    if (draft.barShape === "mug") {
-      const trackSelector = barSelector(draft.barTrackSel, ".progress-track");
-      const fillSelector = barSelector(draft.barFillSel, ".progress-fill");
-      const direction = draft.barFill === "vertical" ? "to top" : "to right";
-      const size = draft.barFill === "vertical" ? "100% " + percent + "%" : percent + "% 100%";
-      const position = draft.barFill === "vertical" ? "bottom" : "left";
-      doc.querySelectorAll(trackSelector).forEach(element => {
-        element.style.setProperty("background",
-          "linear-gradient(" + direction + ", var(--rt-fill), var(--rt-fill-end)) " + position + " / " + size + " no-repeat, var(--rt-track)", "important");
-      });
-      doc.querySelectorAll(fillSelector).forEach(element => element.style.setProperty("visibility", "hidden", "important"));
-      return;
-    }
     doc.querySelectorAll(barSelector(draft.barFillSel, ".progress-fill")).forEach(element => {
       element.style.width = percent + "%";
+      element.style.visibility = "visible";
     });
   } catch {}
 }
@@ -213,9 +198,14 @@ document.querySelector('[data-tab="bar"]').addEventListener("click", () => {
 $("barPercent").addEventListener("input", applyBarPercent);
 $("barSample").addEventListener("change", () => refreshBar(true));
 $("barFromRotator").onclick = () => {
+  const season = draft.seasonProfile !== "none" ? RotatorConfig.seasonProfiles[draft.seasonProfile] : null;
+  const seasonalBackground = season && !draft.seasonBackgroundCustom;
   Object.assign(draft, {
-    barTrackColor: draft.backgroundColor, barFillColor: draft.accentColor, barFillEndColor: draft.mutedColor,
-    barTextColor: draft.textColor, barEmbedFont: Boolean(draft.titleFont)
+    barTrackColor: seasonalBackground ? season.backgroundColor : draft.backgroundColor,
+    barFillColor: season?.accentColor || draft.accentColor,
+    barFillEndColor: season?.mutedColor || draft.mutedColor,
+    barTextColor: season?.textColor || draft.textColor,
+    barEmbedFont: Boolean(draft.titleFont)
   });
   syncBarControls();
   updateStatus();
