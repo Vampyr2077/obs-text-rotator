@@ -62,7 +62,7 @@ function syncBackgroundControls() {
 }
 
 function syncRangeOutputs() {
-  const suffix = { gradientAngle: "°", glassShine: "%", glassBorder: "%", fadeWidth: "%", backgroundOpacity: "%" };
+  const suffix = { gradientAngle: "°", glassShine: "%", glassBorder: "%", fadeWidth: "%", backgroundOpacity: "%", idleMotionSpeed: "%", idleMotionIntensity: "%" };
   for (const input of controls) {
     if (input.type !== "range") continue;
     const output = input.nextElementSibling;
@@ -98,6 +98,8 @@ function updatePreview() {
   for (const id of ["play", "previous", "next"]) $(id).disabled = !multiple;
   field("direction").disabled = draft.animation !== "slide";
   field("motionDurationMs").disabled = field("animateFirst").disabled = draft.animation === "none";
+  const hasItemMotion = draft.items.some(item => item.idleMotion && item.idleMotion !== "none");
+  field("idleMotionSpeed").disabled = field("idleMotionIntensity").disabled = draft.idleMotion === "none" && !hasItemMotion;
   field("subtitleFont").disabled = !draft.separateSubtitleFont;
   $("durationSeconds").placeholder = "Общий · " + draft.intervalSeconds;
   updateStatus();
@@ -245,6 +247,7 @@ function selectItem(index) {
   $("title").value = item?.title ?? "";
   $("subtitle").value = item?.subtitle ?? "";
   $("durationSeconds").value = item?.durationSeconds ?? "";
+  $("itemIdleMotion").value = item?.idleMotion ?? "";
   $("enabled").checked = item?.enabled ?? false;
   $("iconGap").value = item?.iconGap ?? draft.iconGap;
   $("iconMode").value = item?.iconMode ?? "";
@@ -402,6 +405,14 @@ for (const key of ["title", "subtitle", "enabled", "durationSeconds"]) {
     updatePreview();
   };
 }
+
+$("itemIdleMotion").onchange = () => {
+  const item = draft.items[selected];
+  if (!item) return;
+  if ($("itemIdleMotion").value) item.idleMotion = $("itemIdleMotion").value;
+  else delete item.idleMotion;
+  updatePreview();
+};
 
 for (const [id, key] of [["icon", "icon"], ["iconGap", "iconGap"], ["iconMode", "iconMode"], ["iconColor", "iconColor"]]) {
   $(id).addEventListener(id === "icon" || id === "iconMode" ? "change" : "input", () => {

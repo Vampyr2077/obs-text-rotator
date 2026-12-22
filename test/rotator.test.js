@@ -13,7 +13,7 @@ const storageSource = fs.readFileSync(path.join(root, "assets/js/storage.js"), "
 
 class FakeElement {
   constructor() {
-    this.style = { setProperty() {} };
+    this.style = { setProperty(name, value) { this[name] = value; } };
     this.dataset = {};
     this.children = [];
     this.classList = { add() {}, remove() {} };
@@ -28,6 +28,7 @@ class FakeElement {
 
   get firstChild() { return this.children[0]; }
   set firstChild(value) { this.children[0] = value; }
+  replaceChildren(...children) { this.children = children; }
   dispatchEvent() {}
 
   set innerHTML(_html) {
@@ -42,7 +43,7 @@ class FakeElement {
     const copy = new FakeElement();
     copy.children = [new FakeElement(), new FakeElement(), new FakeElement()];
     content.children = [frame, copy];
-    this.firstChild = content;
+    this.children = [new FakeElement(), content];
   }
 
   querySelector(selector) {
@@ -100,13 +101,14 @@ class FakeDirectory {
   async removeEntry(name) { this.entries.delete(name); }
 }
 
-function createHarness() {
+function createHarness({ supportsSegmenter = true } = {}) {
   const timers = new Map();
   const listeners = new Map();
   let timerId = 0;
   let lockQueue = Promise.resolve();
   const document = {
     fonts: new Set(),
+    createElement() { return new FakeElement(); },
     addEventListener(name, listener) {
       const callbacks = listeners.get(name) || [];
       callbacks.push(listener);
@@ -118,6 +120,7 @@ function createHarness() {
   };
   const context = vm.createContext({
     document,
+    Intl: supportsSegmenter ? Intl : {},
     window: { rotatorFontRevision: 0 },
     console: { warn() {} },
     Event: class Event { constructor(type) { this.type = type; } },
@@ -173,6 +176,68 @@ test("configuration normalizes stable IDs and rejects invalid dimensions and mes
   assert.throws(() => Config.normalize({ items: [], width: 500.5 }), /width/);
   assert.throws(() => Config.normalize({ items: [], height: 51 }), /height/);
   assert.throws(() => Config.normalize({ items: Array.from({ length: 101 }, () => legacy) }), /100/);
+  assert.equal(Config.normalize({ items: [], idleMotion: "wave" }).idleMotion, "wave");
+  assert.throws(() => Config.normalize({ items: [], idleMotion: "shaky" }), /idleMotion/);
+  assert.throws(() => Config.normalize({ items: [], idleMotionSpeed: 25 }), /idleMotionSpeed/);
+  assert.throws(() => Config.normalize({ items: [], idleMotionIntensity: 301 }), /idleMotionIntensity/);
+  assert.throws(() => Config.normalize({ items: [{ title: "Bad motion", idleMotion: "bounce" }] }), /движение надписи/);
+});
+
+test("wave title animation has a grapheme-safe fallback when Intl.Segmenter is unavailable", () => {
+  const h = createHarness({ supportsSegmenter: false });
+  const rotator = new h.Rotator(h.root);
+  rotator.config = { idleMotion: "wave" };
+  rotator.currentIdleMotion = "wave";
+  rotator.setTitle("Hi 🙂");
+  assert.equal(rotator.title.children.map(part => part.textContent).join(""), "Hi 🙂");
+  assert.equal(rotator.title.children.length, 4);
+  assert.equal(rotator.title.children[0].className, "letter-motion");
+});
+
+test("idle motion speed and intensity scale the gentle movement", () => {
+  const h = createHarness();
+  const rotator = new h.Rotator(h.root);
+  const cfg = config(h.Config, [{ id: "one", title: "Hello" }], {
+    idleMotion: "float", idleMotionSpeed: 200, idleMotionIntensity: 150
+  });
+  rotator.configure(cfg);
+  assert.equal(h.root.style["--idle-icon-duration"], "2.4s");
+  assert.equal(h.root.style["--idle-title-duration"], "2.6s");
+  assert.equal(h.root.style["--idle-subtitle-duration"], "2.2s");
+  assert.equal(h.root.style["--idle-subtitle-delay"], "-1.1s");
+  assert.equal(h.root.style["--idle-icon-shift-positive"], "4.5px");
+  assert.equal(h.root.style["--idle-icon-tilt-positive"], "4.5deg");
+  assert.equal(h.root.style["--idle-letter-shift-negative"], "-0.0375em");
+});
+
+test("widget dimensions scale text and icon with the canvas", () => {
+  const h = createHarness();
+  h.root.clientWidth = 1000;
+  h.root.clientHeight = 200;
+  const rotator = new h.Rotator(h.root);
+  const cfg = config(h.Config, [{ id: "one", title: "Hello", subtitle: "World" }], { width: 1000, height: 200 });
+  rotator.configure(cfg);
+  rotator.show(cfg.items[0]);
+  assert.equal(rotator.contentScale, 2);
+  assert.equal(rotator.title.style.fontSize, "64px");
+  assert.equal(rotator.subtitle.style.fontSize, "32px");
+  assert.equal(rotator.iconFrame.style.height, "112px");
+});
+
+test("each message can override idle movement without changing global transitions", () => {
+  const h = createHarness();
+  const cfg = config(h.Config, [
+    { id: "global", title: "Global movement" },
+    { id: "off", title: "No movement", idleMotion: "none" },
+    { id: "wave", title: "Wave movement", idleMotion: "wave" }
+  ], { animation: "fade" });
+  const rotator = new h.Rotator(h.root);
+  rotator.configure(cfg);
+  rotator.show(cfg.items[1]);
+  assert.equal(h.root.dataset.idleMotion, "none");
+  rotator.show(cfg.items[2]);
+  assert.equal(h.root.dataset.idleMotion, "wave");
+  assert.equal(cfg.animation, "fade");
 });
 
 test("personal profiles keep complete normalized settings without an arbitrary count limit", () => {

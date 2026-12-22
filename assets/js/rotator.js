@@ -139,6 +139,27 @@ class Rotator {
     this.root.style.textAlign = config.textAlign;
     this.root.style.width = config.width + "px";
     this.root.style.height = config.height + "px";
+    this.contentScale = Math.max(0.5, Math.min(4, config.width / 500, config.height / 90));
+    this.root.dataset.idleMotion = config.idleMotion;
+    const motionRate = config.idleMotionSpeed / 100;
+    const intensity = config.idleMotionIntensity / 100;
+    const setMotionLength = (name, value) => this.root.style.setProperty(name, value + "px");
+    this.root.style.setProperty("--idle-icon-duration", (4.8 / motionRate) + "s");
+    this.root.style.setProperty("--idle-title-duration", (5.2 / motionRate) + "s");
+    this.root.style.setProperty("--idle-subtitle-duration", (4.4 / motionRate) + "s");
+    this.root.style.setProperty("--idle-subtitle-delay", (-2.2 / motionRate) + "s");
+    this.root.style.setProperty("--idle-wave-duration", (2.6 / motionRate) + "s");
+    this.root.style.setProperty("--idle-wave-delay-step", (0.16 / motionRate) + "s");
+    this.root.style.setProperty("--idle-wave-delay-offset", (1.5 / motionRate) + "s");
+    setMotionLength("--idle-icon-shift-negative", -3 * intensity);
+    setMotionLength("--idle-icon-shift-positive", 3 * intensity);
+    this.root.style.setProperty("--idle-icon-tilt-negative", (-3 * intensity) + "deg");
+    this.root.style.setProperty("--idle-icon-tilt-positive", (3 * intensity) + "deg");
+    setMotionLength("--idle-line-x-negative", -2 * intensity);
+    setMotionLength("--idle-line-x-positive", 2 * intensity);
+    setMotionLength("--idle-line-y-negative", -0.75 * intensity);
+    setMotionLength("--idle-line-y-positive", 0.75 * intensity);
+    this.root.style.setProperty("--idle-letter-shift-negative", (-0.025 * intensity).toFixed(4) + "em");
     this.root.style.borderRadius = config.cornerRadius + "px";
     this.root.style.setProperty("--season-fall", (config.height + 24) + "px");
     this.eyebrow.style.color = this.palette?.accentColor || config.accentColor;
@@ -202,26 +223,50 @@ class Rotator {
     if (mode === "custom") tint = this.palette?.iconColor || item?.iconMode && item.iconColor || this.config.iconColor;
     this.iconFrame.style.backgroundColor = tint;
     this.iconFrame.style.maskImage = src && tint && !isVideo ? 'url("' + src + '")' : "";
-    this.iconFrame.style.height = Math.min(56, this.root.clientHeight) + "px";
+    const iconHeight = Math.min(56 * this.contentScale, this.root.clientHeight - 6);
+    this.iconFrame.style.height = iconHeight + "px";
     this.icon.style.opacity = tint ? "0" : "";
     this.iconVideo.style.opacity = "";
-    this.iconFrame.style.marginRight = (item?.iconGap ?? this.config.iconGap) + "px";
+    this.iconFrame.style.marginRight = ((item?.iconGap ?? this.config.iconGap) * this.contentScale) + "px";
     for (const media of [this.icon, this.iconVideo]) {
-      media.style.height = Math.min(56, this.root.clientHeight) + "px";
+      media.style.height = iconHeight + "px";
       media.style.maxWidth = Math.floor(this.root.clientWidth * 0.3) + "px";
     }
+    this.currentIdleMotion = item?.idleMotion ?? this.config.idleMotion;
+    this.root.dataset.idleMotion = this.currentIdleMotion;
+    this.eyebrow.style.fontSize = (12 * this.contentScale) + "px";
+    this.eyebrow.style.letterSpacing = this.contentScale + "px";
     this.eyebrow.textContent = item ? this.config.eyebrow.trim() : "";
-    this.title.textContent = item?.title || "";
+    this.setTitle(item?.title || "");
     this.subtitle.textContent = item?.subtitle || "";
+    this.subtitle.style.marginTop = (this.config.lineGap * this.contentScale) + "px";
     this.fit();
     this.onChange(item);
+  }
+
+  setTitle(text) {
+    if (this.currentIdleMotion !== "wave") {
+      this.title.textContent = text;
+      return;
+    }
+    const parts = typeof Intl.Segmenter === "function"
+      ? Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text), part => part.segment)
+      : Array.from(text);
+    this.title.replaceChildren(...parts.map((character, index) => {
+      const span = document.createElement("span");
+      span.className = "letter-motion";
+      span.textContent = character;
+      const motionRate = this.config.idleMotionSpeed / 100;
+      span.style.animationDelay = ((index * 0.16 - 1.5) / motionRate) + "s";
+      return span;
+    }));
   }
 
   fit() {
     if (!this.config) return;
     const { titleSize, subtitleSize, autoFit } = this.config;
     const lines = [this.title, this.subtitle];
-    const sizes = [titleSize, subtitleSize];
+    const sizes = [titleSize * this.contentScale, subtitleSize * this.contentScale];
     const overflow = line => line.scrollWidth > line.clientWidth;
     lines.forEach((line, i) => {
       line.style.fontSize = sizes[i] + "px";

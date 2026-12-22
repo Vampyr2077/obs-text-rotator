@@ -4,6 +4,7 @@ const RotatorConfig = (() => {
   const defaults = {
     version: 1, pollSeconds: 60, intervalSeconds: 6, randomOrder: false,
     width: 500, height: 90, subtitleUnderline: true, fontRevision: 0, seasonProfile: "none", seasonBackgroundCustom: false,
+    idleMotion: "none", idleMotionSpeed: 100, idleMotionIntensity: 100,
     animation: "slide", direction: "horizontal", motionDurationMs: 520, animateFirst: true,
     eyebrow: "", textAlign: "left", autoFit: true, iconMode: "original", iconColor: "#f5e8d0", iconGap: 12,
     backgroundType: "none", gradientStartColor: "#111018", gradientEndColor: "#272333", gradientAngle: 135,
@@ -25,6 +26,7 @@ const RotatorConfig = (() => {
   };
   const limits = {
     pollSeconds: [1, 604800], intervalSeconds: [1, 3600], motionDurationMs: [100, 3000],
+    idleMotionSpeed: [50, 200], idleMotionIntensity: [0, 300],
     width: [100, 3840], height: [52, 2160], fontRevision: [0, Number.MAX_SAFE_INTEGER],
     backgroundOpacity: [0, 100], titleSize: [10, 120], subtitleSize: [8, 72],
     titleWeight: [100, 900], subtitleWeight: [100, 900], letterSpacing: [-3, 15], iconGap: [0, 200],
@@ -45,7 +47,7 @@ const RotatorConfig = (() => {
     backgroundType: ["none", "solid", "gradient", "glass", "fade"],
     fadeDirection: ["both", "left", "right"],
     iconMode: ["original", "title", "custom"],
-    animation: ["slide", "fade", "zoom", "none"], direction: ["horizontal", "vertical"],
+    idleMotion: ["none", "float", "wave"], animation: ["slide", "fade", "zoom", "none"], direction: ["horizontal", "vertical"],
     textAlign: ["left", "center", "right"], seasonProfile: ["none", "winter", "spring", "summer", "autumn"],
     barShape: ["rounded", "pill", "bar", "tree", "mug"], barFill: ["horizontal", "vertical"]
   };
@@ -106,6 +108,10 @@ const RotatorConfig = (() => {
         throw Error("Длительность надписи должна быть от 1 до 3600 секунд.");
       }
       const normalized = { id, title: item.title, subtitle: item.subtitle ?? "", enabled: item.enabled !== false, durationSeconds: duration };
+      if (item.idleMotion != null) {
+        if (!["none", "float", "wave"].includes(item.idleMotion)) throw Error("Некорректное движение надписи.");
+        normalized.idleMotion = item.idleMotion;
+      }
       if (item.icon != null) {
         if (!isIcon(item.icon)) throw Error("Проверьте имя файла иконки надписи.");
         normalized.icon = item.icon;

@@ -63,6 +63,12 @@
               <summary>Расширенные настройки</summary>
               <div>
                 <label>Длительность показа, с<input type="number" min="1" max="3600" step="any" id="durationSeconds"></label>
+                <label>Движение этой надписи<select id="itemIdleMotion">
+                  <option value="">Как в общих настройках</option>
+                  <option value="none">Без движения</option>
+                  <option value="float">Покачивание</option>
+                  <option value="wave">Волна по буквам</option>
+                </select></label>
                 <div class="pair" id="itemTint">
                   <label>Окраска иконки<select id="iconMode">
                     <option value="">Как в оформлении</option>
@@ -80,13 +86,19 @@
           <h2>Переходы</h2>
           <label>Общий интервал, с<input type="number" data-key="intervalSeconds"></label>
           <div class="pair">
+            <label>Движение в покое<select data-key="idleMotion"><option value="none">Нет</option><option value="float">Покачивание вразнобой</option><option value="wave">Волна по буквам</option></select></label>
             <label>Анимация<select data-key="animation"><option value="slide">Слайд</option><option value="fade">Затухание</option><option value="zoom">Увеличение</option><option value="none">Без анимации</option></select></label>
             <label>Направление<select data-key="direction"><option value="horizontal">Горизонтально</option><option value="vertical">Вертикально</option></select></label>
           </div>
+          <p>Движение в покое работает отдельно от перехода между надписями и остаётся мягким, чтобы текст было легко читать.</p>
           <details class="advanced">
             <summary>Расширенные настройки</summary>
             <div>
               <label class="check"><input type="checkbox" data-key="randomOrder">Перемешивать после каждого круга</label>
+              <div class="pair">
+                <label>Скорость движения, %<input type="range" min="50" max="200" step="5" data-key="idleMotionSpeed"><output>100%</output></label>
+                <label>Интенсивность движения, %<input type="range" min="0" max="300" step="5" data-key="idleMotionIntensity"><output>100%</output></label>
+              </div>
               <label>Длительность одной фазы, мс<input type="number" data-key="motionDurationMs"></label>
               <label class="check"><input type="checkbox" data-key="animateFirst">Анимировать первое появление</label>
               <p>При повторном показе источника очередь начинается с первой надписи.</p>
@@ -194,6 +206,7 @@
                 <label>Ширина виджета, px<input type="number" step="1" data-key="width"></label>
                 <label>Высота виджета, px<input type="number" step="1" data-key="height"></label>
               </div>
+              <p>Текст и иконка масштабируются вместе с виджетом от базового размера 500 × 90 px.</p>
               <p id="obsResolution"></p>
             </div>
           </details>

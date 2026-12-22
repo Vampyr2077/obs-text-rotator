@@ -41,6 +41,20 @@
 .rotator .subtitle { text-decoration: underline; text-underline-offset: 2px; }
 .rotator .copy > div:empty { display: none; }
 
+/* Gentle idle motion stays separate from the transition between messages. */
+.rotator[data-idle-motion="float"] .icon-frame,
+.rotator[data-idle-motion="wave"] .icon-frame { animation: idle-icon var(--idle-icon-duration, 4.8s) ease-in-out infinite alternate; }
+.rotator[data-idle-motion="float"] .headline { animation: idle-line var(--idle-title-duration, 5.2s) ease-in-out infinite alternate; }
+.rotator[data-idle-motion="float"] .subtitle,
+.rotator[data-idle-motion="wave"] .subtitle { animation: idle-line var(--idle-subtitle-duration, 4.4s) ease-in-out var(--idle-subtitle-delay, -2.2s) infinite alternate; }
+.rotator .letter-motion { display: inline-block; white-space: pre; animation: idle-letter var(--idle-wave-duration, 2.6s) ease-in-out infinite alternate; }
+@keyframes idle-icon { from { transform: translateY(var(--idle-icon-shift-negative, -3px)) rotate(var(--idle-icon-tilt-negative, -3deg)); } to { transform: translateY(var(--idle-icon-shift-positive, 3px)) rotate(var(--idle-icon-tilt-positive, 3deg)); } }
+@keyframes idle-line { from { transform: translate(var(--idle-line-x-negative, -2px), var(--idle-line-y-negative, -.75px)); } to { transform: translate(var(--idle-line-x-positive, 2px), var(--idle-line-y-positive, .75px)); } }
+@keyframes idle-letter { from { transform: translateY(var(--idle-letter-shift-negative, -.025em)); } to { transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .rotator[data-idle-motion] :is(.icon-frame, .headline, .subtitle, .letter-motion) { animation: none !important; }
+}
+
 .rotator[data-season="winter"] .season-particle {
   width: 6px; height: 6px; border-radius: 50%; background: #e8f6ff;
   box-shadow: 0 0 7px 2px #a9dfff99;
