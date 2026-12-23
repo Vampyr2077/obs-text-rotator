@@ -1,6 +1,18 @@
 "use strict";
 
-const player = new Rotator(document.getElementById("widget"));
+const player = new Rotator(document.getElementById("widget"), scaleToSource);
+
+// Keep layout units independent of the OBS browser's render resolution.
+function scaleToSource() {
+  if (!player.config) return;
+  const { width, height } = player.config;
+  const zoom = Math.min(window.innerWidth / width, window.innerHeight / height);
+  if (zoom > 0 && Number(player.root.style.zoom) !== zoom) {
+    player.root.style.zoom = String(zoom);
+    player.fit();
+  }
+}
+window.addEventListener("resize", scaleToSource);
 let latestConfig;
 let visible = true;
 let pollTimer;

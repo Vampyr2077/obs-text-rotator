@@ -139,6 +139,11 @@ class Rotator {
     this.root.style.textAlign = config.textAlign;
     this.root.style.width = config.width + "px";
     this.root.style.height = config.height + "px";
+    const padX = Math.min(config.paddingX, Math.max(0, (config.width - 40) / 2));
+    const padY = Math.min(config.paddingY, Math.max(0, (config.height - 24) / 2));
+    this.root.style.padding = padY + "px " + padX + "px";
+    this.innerHeight = config.height - 2 * padY;
+    this.innerWidth = config.width - 2 * padX;
     this.contentScale = Math.max(0.5, Math.min(4, config.width / 500, config.height / 90));
     this.root.dataset.idleMotion = config.idleMotion;
     const motionRate = config.idleMotionSpeed / 100;
@@ -223,14 +228,14 @@ class Rotator {
     if (mode === "custom") tint = this.palette?.iconColor || item?.iconMode && item.iconColor || this.config.iconColor;
     this.iconFrame.style.backgroundColor = tint;
     this.iconFrame.style.maskImage = src && tint && !isVideo ? 'url("' + src + '")' : "";
-    const iconHeight = Math.min(56 * this.contentScale, this.root.clientHeight - 6);
+    const iconHeight = Math.min(56 * this.contentScale, this.innerHeight - 6);
     this.iconFrame.style.height = iconHeight + "px";
     this.icon.style.opacity = tint ? "0" : "";
     this.iconVideo.style.opacity = "";
     this.iconFrame.style.marginRight = ((item?.iconGap ?? this.config.iconGap) * this.contentScale) + "px";
     for (const media of [this.icon, this.iconVideo]) {
       media.style.height = iconHeight + "px";
-      media.style.maxWidth = Math.floor(this.root.clientWidth * 0.3) + "px";
+      media.style.maxWidth = Math.floor(this.innerWidth * 0.3) + "px";
     }
     this.currentIdleMotion = item?.idleMotion ?? this.config.idleMotion;
     this.root.dataset.idleMotion = this.currentIdleMotion;
@@ -274,7 +279,7 @@ class Rotator {
         while (sizes[i] > 8 && overflow(line)) line.style.fontSize = --sizes[i] + "px";
       }
     });
-    const tooHigh = () => this.copy.offsetHeight > this.root.clientHeight - 6;
+    const tooHigh = () => this.copy.offsetHeight > this.innerHeight;
     if (autoFit) {
       while (tooHigh() && Math.max(...sizes) > 8) {
         const i = sizes[0] >= sizes[1] ? 0 : 1;

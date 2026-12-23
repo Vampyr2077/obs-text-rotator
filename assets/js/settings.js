@@ -596,14 +596,52 @@ $("copyPath").onclick = async () => {
   }
 };
 const downloadDialog = $("download");
+const downloadUrl = $("downloadUrl");
+const localIcon = $("localIcon");
+const localIconInput = $("localIconFile");
+let localIconFile;
+function selectLocalIcon(file) {
+  localIconFile = file;
+  if (file) downloadUrl.value = "";
+  downloadUrl.required = !file;
+  $("localIconName").textContent = file?.name || "или перетащите файл сюда";
+  $("downloadStatus").textContent = "";
+}
+$("chooseLocalIcon").onclick = () => localIconInput.click();
+localIconInput.onchange = () => {
+  if (localIconInput.files[0]) selectLocalIcon(localIconInput.files[0]);
+  localIconInput.value = "";
+};
+downloadUrl.oninput = () => selectLocalIcon(null);
+downloadDialog.ondragover = event => {
+  if (localIcon.hidden) return;
+  event.preventDefault();
+  const canDrop = !busy && event.dataTransfer.types.includes("Files");
+  event.dataTransfer.dropEffect = canDrop ? "copy" : "none";
+  localIcon.toggleAttribute("data-dragging", canDrop);
+};
+downloadDialog.ondragleave = event => {
+  if (!downloadDialog.contains(event.relatedTarget)) localIcon.removeAttribute("data-dragging");
+};
+downloadDialog.ondrop = event => {
+  if (localIcon.hidden) return;
+  event.preventDefault();
+  localIcon.removeAttribute("data-dragging");
+  if (busy) return;
+  if (event.dataTransfer.files.length === 1) selectLocalIcon(event.dataTransfer.files[0]);
+  else $("downloadStatus").textContent = "Перетащите один файл из Проводника или вставьте прямую ссылку.";
+};
 for (const button of document.querySelectorAll("[data-download]")) {
   button.onclick = () => {
     const fonts = button.dataset.download === "fonts";
     downloadDialog.dataset.kind = button.dataset.download;
     $("downloadTitle").textContent = button.textContent;
-    $("downloadLabel").textContent = fonts ? "Ссылка на шрифт в Google Fonts" : "Прямая ссылка на PNG, SVG, WebP, GIF или WebM";
-    $("downloadUrl").placeholder = fonts ? "https://fonts.google.com/specimen/Roboto" : "https://example.com/icon.gif";
-    $("downloadUrl").value = "";
+    $("downloadLabel").textContent = fonts ? "Ссылка на шрифт в Google Fonts" : "Прямая ссылка на PNG, WebP, SVG, GIF или WebM";
+    downloadUrl.placeholder = fonts ? "https://fonts.google.com/specimen/Roboto" : "https://example.com/icon.png";
+    downloadUrl.value = "";
+    localIcon.hidden = fonts;
+    localIcon.removeAttribute("data-dragging");
+    selectLocalIcon(null);
     $("downloadNameRow").hidden = fonts;
     $("downloadName").value = "";
     $("downloadStatus").textContent = "";
@@ -617,21 +655,25 @@ $("downloadForm").onsubmit = async event => {
   if (busy) return;
   const form = event.currentTarget;
   const status = $("downloadStatus");
-  status.textContent = "Загружаем и проверяем файл…";
+  const file = localIconFile;
+  const kind = downloadDialog.dataset.kind;
+  status.textContent = file ? "Проверяем файл…" : "Загружаем и проверяем файл…";
   lockEditor(true);
   for (const control of form.elements) control.disabled = true;
   let filename;
   try {
-    filename = await downloadResource(downloadDialog.dataset.kind, $("downloadUrl").value, AbortSignal.timeout(30000));
+    const signal = AbortSignal.timeout(30000);
+    const resource = file ? await prepareIcon(file, file.name) : await downloadResource(kind, downloadUrl.value, signal);
+    filename = await saveResource(kind, resource, signal);
     const name = $("downloadName").value.trim();
-    if (downloadDialog.dataset.kind === "icons" && name) draft.iconNames[filename] = name;
+    if (kind === "icons" && name) draft.iconNames[filename] = name;
     await scanResources();
     status.textContent = "";
     downloadDialog.close();
   } catch (error) {
     status.textContent = filename ? "Файл сохранён. Обновите список на вкладке «Ресурсы»."
-      : error.name === "TimeoutError" ? "Сервер не ответил за 30 секунд."
-      : error instanceof TypeError ? "Проверьте ссылку и подключение. Если сайт запрещает загрузку из браузера (CORS), добавьте файл вручную."
+      : error.name === "TimeoutError" ? "Загрузка не завершилась за 30 секунд."
+      : !file && error instanceof TypeError ? "Проверьте ссылку и подключение. Если сайт блокирует загрузку (CORS), скачайте файл и выберите его здесь."
       : error.message;
   } finally {
     for (const control of form.elements) control.disabled = false;

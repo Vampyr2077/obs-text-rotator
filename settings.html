@@ -359,6 +359,11 @@
     <form id="downloadForm">
       <h2 id="downloadTitle"></h2>
       <label><span id="downloadLabel"></span><input id="downloadUrl" type="url" required autofocus autocomplete="off"></label>
+      <div id="localIcon" hidden>
+        <input id="localIconFile" type="file" accept=".png,.svg,.webp,.gif,.webm,image/png,image/svg+xml,image/webp,image/gif,video/webm" hidden>
+        <button id="chooseLocalIcon" type="button">Выбрать файл</button>
+        <span id="localIconName" aria-live="polite">или перетащите файл сюда</span>
+      </div>
       <label id="downloadNameRow">Название иконки<input id="downloadName" maxlength="80" placeholder="По умолчанию — имя файла"></label>
       <p id="downloadStatus" role="status"></p>
       <div class="row"><button id="cancelDownload" type="button">Отмена</button><button class="primary" type="submit">Загрузить</button></div>
