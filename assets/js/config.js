@@ -1,10 +1,22 @@
 "use strict";
 
 const RotatorConfig = (() => {
+  const defaultPaddingX = 8;
+  const defaultPaddingY = 3;
   const defaults = {
     version: 1, pollSeconds: 60, intervalSeconds: 6, randomOrder: false,
+    musicSyncSeconds: 1, musicPauseSeconds: 10, musicBrowser: false,
+    separateMusicFont: false, musicFont: "",
+    musicTextSize: 24, musicTextAlign: "left", musicTextColor: "#ffffff",
+    musicTextWeight: 400, musicLetterSpacing: 0, musicAutoFit: false,
+    musicBackgroundColor: "#111018", musicBackgroundOpacity: 0, musicCornerRadius: 0,
+    musicBackgroundType: "solid", musicGradientStartColor: "#222051",
+    musicGradientEndColor: "#a63c86", musicGradientAngle: 108,
+    musicGlassColor: "#243653", musicGlassShine: 35, musicGlassBorder: 50,
+    musicFadeColor: "#0b1229", musicFadeDirection: "both", musicFadeWidth: 18,
+    musicPaddingX: defaultPaddingX, musicPaddingY: defaultPaddingY,
     width: 500, height: 90, subtitleUnderline: true, fontRevision: 0, iconGap: 12,
-    cornerRadius: 0, paddingX: 8, paddingY: 3,
+    cornerRadius: 0, paddingX: defaultPaddingX, paddingY: defaultPaddingY,
     iconMode: "original", iconColor: "#ffffff",
     animation: "slide", direction: "horizontal", motionDurationMs: 520, animateFirst: true,
     eyebrow: "", textAlign: "left", autoFit: true,
@@ -28,6 +40,12 @@ const RotatorConfig = (() => {
   const limits = {
     barWidth: [20, 1920], barHeight: [8, 1080], barRadius: [0, 500], barGlow: [0, 40],
     pollSeconds: [1, 604800], intervalSeconds: [1, 3600], motionDurationMs: [100, 3000],
+    musicSyncSeconds: [1, 60], musicPauseSeconds: [0, 60],
+    musicTextSize: [10, 120], musicTextWeight: [100, 900], musicLetterSpacing: [-3, 15],
+    musicBackgroundOpacity: [0, 100], musicCornerRadius: [0, 1080],
+    musicGradientAngle: [0, 360],
+    musicGlassShine: [0, 100], musicGlassBorder: [0, 100], musicFadeWidth: [0, 50],
+    musicPaddingX: [0, 1900], musicPaddingY: [0, 1068],
     width: [100, 3840], height: [52, 2160], fontRevision: [0, Number.MAX_SAFE_INTEGER], iconGap: [0, 200],
     cornerRadius: [0, 1080], paddingX: [0, 1900], paddingY: [0, 1068],
     backgroundOpacity: [0, 100], titleSize: [10, 120], subtitleSize: [8, 72],
@@ -37,10 +55,13 @@ const RotatorConfig = (() => {
   const choices = {
     barShape: ["rounded", "pill", "bar", "tree", "mug"], barFill: ["horizontal", "vertical"],
     backgroundType: ["solid", "gradient", "glass", "fade"],
+    musicBackgroundType: ["none", "solid", "gradient", "glass", "fade"],
+    musicFadeDirection: ["both", "left", "right"],
     fadeDirection: ["both", "left", "right"],
     iconMode: ["original", "title", "custom"],
     animation: ["slide", "fade", "zoom", "none"], direction: ["horizontal", "vertical"],
-    textAlign: ["left", "center", "right"]
+    textAlign: ["left", "center", "right"],
+    musicTextAlign: ["left", "center", "right"]
   };
   function stableHash(value) {
     let hash = 2166136261;
@@ -55,17 +76,20 @@ const RotatorConfig = (() => {
     const result = {};
     for (const [key, fallback] of Object.entries(defaults)) {
       if (key === "items") continue;
-      const value = raw[key] ?? fallback;
+      const value = key === "musicBrowser" && "musicOtherSources" in raw
+        ? raw.musicOtherSources === true && (raw.musicBrowser ?? raw.musicYouTube) === true
+        : raw[key] ?? fallback;
       if (typeof value !== typeof fallback ||
           (limits[key] && (!Number.isFinite(value) || value < limits[key][0] || value > limits[key][1])) ||
-          (["width", "height", "fontRevision", "barWidth", "barHeight", "barRadius", "barGlow"].includes(key) && !Number.isSafeInteger(value)) ||
+          (["width", "height", "fontRevision", "barWidth", "barHeight", "barRadius", "barGlow",
+            "musicSyncSeconds", "musicPauseSeconds"].includes(key) && !Number.isSafeInteger(value)) ||
           (choices[key] && !choices[key].includes(value)) ||
           (key.endsWith("Color") && !/^#[0-9a-f]{6}$/i.test(value))) {
         throw Error("Некорректное значение поля " + key);
       }
       result[key] = value;
     }
-    for (const key of ["titleFont", "subtitleFont"]) {
+    for (const key of ["titleFont", "subtitleFont", "musicFont"]) {
       if (!/^[^/\\]+\.(ttf|woff2?|otf)$/i.test(result[key])) result[key] = "";
     }
     for (const key of ["barTrackSel", "barFillSel", "barTextSel", "barFontFamily"]) {
@@ -98,6 +122,10 @@ const RotatorConfig = (() => {
       }
       return { id, title: item.title, subtitle: item.subtitle ?? "", enabled: item.enabled !== false, durationSeconds: duration, icon, iconGap, iconMode, iconColor };
     });
+    if (raw.musicGlobalStyle === true) {
+      const { musicFont, separateMusicFont, ...appearance } = musicStyleFromRotator(result);
+      Object.assign(result, appearance);
+    }
     return result;
   }
   function isIcon(file) {
@@ -111,6 +139,8 @@ const RotatorConfig = (() => {
         if (!config.separateSubtitleFont) uses.push("Подзаголовки");
       }
       if (config.subtitleFont === name) uses.push(config.separateSubtitleFont ? "Подзаголовки" : "Отдельный шрифт подзаголовка (выключен)");
+      if (config.musicFont === name) uses.push(config.separateMusicFont ? "Музыкальная плашка" : "Отдельный шрифт музыкальной плашки (выключен)");
+      if (config.titleFont === name && !config.separateMusicFont) uses.push("Музыкальная плашка");
     } else {
       config.items.forEach((item, index) => {
         if (item.icon === name) uses.push(`№${index + 1} «${item.title || "Без заголовка"}»${item.enabled ? "" : " (скрыта)"}`);
@@ -123,10 +153,48 @@ const RotatorConfig = (() => {
     if (kind === "fonts") {
       if (config.titleFont === name) config.titleFont = "";
       if (config.subtitleFont === name) config.subtitleFont = "";
+      if (config.musicFont === name) config.musicFont = "";
     } else {
       for (const item of config.items) if (item.icon === name) item.icon = "";
       delete config.iconNames[name];
     }
   }
-  return { normalize, defaults: () => normalize(defaults), limits, resourceUsage, detachResource, isIcon };
+  const musicFontName = config => config.separateMusicFont ? config.musicFont : config.titleFont;
+  function musicStyleFromRotator(config) {
+    return {
+      separateMusicFont: true,
+      musicFont: config.titleFont,
+      musicTextSize: config.titleSize,
+      musicTextAlign: config.textAlign,
+      musicTextColor: config.textColor,
+      musicTextWeight: config.titleWeight,
+      musicLetterSpacing: config.letterSpacing,
+      musicAutoFit: config.autoFit,
+      musicBackgroundType: config.backgroundEnabled ? config.backgroundType : "none",
+      musicBackgroundColor: config.backgroundColor,
+      musicBackgroundOpacity: config.backgroundOpacity,
+      musicGradientStartColor: config.gradientStartColor,
+      musicGradientEndColor: config.gradientEndColor,
+      musicGradientAngle: config.gradientAngle,
+      musicGlassColor: config.glassColor,
+      musicGlassShine: config.glassShine,
+      musicGlassBorder: config.glassBorder,
+      musicFadeColor: config.fadeColor,
+      musicFadeDirection: config.fadeDirection,
+      musicFadeWidth: config.fadeWidth,
+      musicCornerRadius: config.cornerRadius,
+      musicPaddingX: config.paddingX,
+      musicPaddingY: config.paddingY,
+    };
+  }
+  function musicTextStyle(config) {
+    return {
+      fontSize: config.musicTextSize + "px",
+      textAlign: config.musicTextAlign,
+      color: config.musicTextColor,
+      fontWeight: config.musicTextWeight,
+      letterSpacing: config.musicLetterSpacing + "px",
+    };
+  }
+  return { normalize, defaults: () => normalize(defaults), limits, resourceUsage, detachResource, isIcon, musicFontName, musicTextStyle, musicStyleFromRotator };
 })();

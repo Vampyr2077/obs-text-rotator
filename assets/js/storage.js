@@ -61,7 +61,18 @@ class ProjectFolder {
         await writeFile(this.handle, "config.json", this.original);
       }
       try {
-        return RotatorConfig.normalize(JSON.parse(this.original));
+        const config = JSON.parse(this.original);
+        if (config?.musicSyncSeconds == null || config?.musicPauseSeconds == null) {
+          const legacy = await readFile(this.handle, "music-settings.json")
+            .then(JSON.parse).catch(() => null);
+          for (const [key, value] of [["musicSyncSeconds", legacy?.syncSeconds], ["musicPauseSeconds", legacy?.pauseSeconds]]) {
+            const [min, max] = RotatorConfig.limits[key];
+            if (config?.[key] == null && Number.isInteger(value) && value >= min && value <= max) {
+              config[key] = value;
+            }
+          }
+        }
+        return RotatorConfig.normalize(config);
       } catch {
         return null;
       }

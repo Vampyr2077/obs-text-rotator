@@ -32,6 +32,7 @@ function showWarning() {
     ? `Текст выходит за границы ${draft.width} × ${draft.height}. Уменьшите шрифт или сократите надпись.` : "";
 }
 document.addEventListener("rotatorfont", showWarning);
+document.addEventListener("rotatorfont", updateMusicPreviewFont);
 document.addEventListener("rotatorfonterror", event => {
   $("warning").textContent = `Не удалось загрузить шрифт «${event.detail.name}». Проверьте файл в data/fonts.`;
 });
@@ -60,6 +61,38 @@ function updateStatus() {
   else message(project ? "Все изменения сохранены" : "Демонстрационный режим");
 }
 
+function updateMusicPreviewFont() {
+  const name = RotatorConfig.musicFontName(draft);
+  const select = field("musicFont");
+  select.disabled = !draft.separateMusicFont;
+  select.value = name;
+  const family = loadedFonts.get(name);
+  $("musicPreview").style.fontFamily = family ? family + ', "Segoe UI", sans-serif' : "";
+  fitMusicCaption($("musicPreview"));
+}
+
+function showMusicStyleFields(values) {
+  for (const [key, value] of Object.entries(values)) {
+    const input = field(key);
+    if (input.type === "checkbox") input.checked = value;
+    else input.value = value;
+    const swatch = input.nextElementSibling;
+    if (input.type === "color" && swatch?.classList.contains("color-swatch")) {
+      swatch.style.setProperty("--swatch", value);
+      swatch.textContent = value;
+    }
+  }
+}
+
+$("copyMusicStyle").onclick = () => {
+  const appearance = RotatorConfig.musicStyleFromRotator(draft);
+  Object.assign(draft, appearance);
+  showMusicStyleFields(appearance);
+  updatePreview();
+};
+
+window.addEventListener("resize", () => fitMusicCaption($("musicPreview")));
+
 function updatePreview(index = draft.items.indexOf(preview.queue?.[preview.index])) {
   preview.start(draft, Boolean(preview.playing), index >= 0 ? index : selected, false);
   $("previewSize").textContent = `${draft.width} × ${draft.height} px`;
@@ -71,6 +104,12 @@ function updatePreview(index = draft.items.indexOf(preview.queue?.[preview.index
   field("direction").disabled = draft.animation !== "slide";
   field("motionDurationMs").disabled = field("animateFirst").disabled = draft.animation === "none";
   field("subtitleFont").disabled = !draft.separateSubtitleFont;
+  updateMusicPreviewFont();
+  $("musicBackgroundOpacityField").hidden = draft.musicBackgroundType === "none";
+  for (const group of $("musicTextStyle").querySelectorAll("[data-music-background]")) {
+    group.hidden = group.dataset.musicBackground !== draft.musicBackgroundType;
+  }
+  paintMusicCaption($("musicPreview"), draft);
   $("durationSeconds").placeholder = "Общий · " + draft.intervalSeconds;
   $("iconGap").placeholder = "Общий · " + draft.iconGap;
   $("iconGap").disabled = !$("icon").value;
@@ -205,13 +244,16 @@ function renderIcons() {
 }
 
 function renderFonts() {
-  for (const key of ["titleFont", "subtitleFont"]) {
+  for (const key of ["titleFont", "subtitleFont", "musicFont"]) {
     const select = field(key);
     select.replaceChildren(new Option("Системный · Segoe UI", ""));
     for (const file of resources) {
       if (!pending("fonts", file.name)) select.add(new Option(file.name, file.name));
     }
-    if (draft[key] && !resources.some(file => file.name === draft[key])) select.add(new Option("Файл отсутствует · " + draft[key], draft[key]));
+    const names = key === "musicFont" ? new Set([draft.musicFont, draft.titleFont]) : [draft[key]];
+    for (const name of names) {
+      if (name && !resources.some(file => file.name === name)) select.add(new Option("Файл отсутствует · " + name, name));
+    }
     select.value = draft[key];
   }
 }
@@ -230,15 +272,59 @@ function loadDraft(config) {
   selectItem(0);
 }
 
+let musicTimer;
+let musicRead = 0;
+async function refreshMusic() {
+  clearTimeout(musicTimer);
+  const read = ++musicRead;
+  if ($("music").hidden) return;
+
+  let state;
+  let status = "Подключите папку data, чтобы проверить трекер.";
+  if (project) {
+    try {
+      state = JSON.parse(await readFile(project.handle, "now-playing.json"));
+      if (!Number.isFinite(state?.updatedAt)) throw new Error("Missing timestamp");
+      const age = Date.now() - state.updatedAt;
+      if (age < 0 || age >= 5000) status = "Трекер не обновляет данные.";
+      else if (state.status === "Playing") status = "Идёт воспроизведение.";
+      else if (state.status === "Paused") status = "На паузе.";
+      else status = "Трекер работает. Воспроизведение остановлено.";
+    } catch (error) {
+      status = error.name === "NotFoundError"
+        ? "Трекер ещё не передал данные."
+        : "Не удалось прочитать данные трекера.";
+    }
+  }
+  if (read !== musicRead) return;
+
+  const age = Date.now() - state?.updatedAt;
+  const track = age >= 0 && age < 5000 && typeof state.title === "string" && state.title.trim()
+    ? [state.artist, state.title].filter(value => typeof value === "string" && value.trim()).join(" — ")
+    : "";
+  if ($("musicStatus").textContent !== status) $("musicStatus").textContent = status;
+  $("musicTrack").textContent = track;
+  $("musicPreview").textContent = track || "Исполнитель — Название трека";
+  fitMusicCaption($("musicPreview"));
+  $("musicUpdated").textContent = Number.isFinite(state?.updatedAt)
+    ? "Последнее обновление: " + new Date(state.updatedAt).toLocaleTimeString("ru-RU")
+    : "";
+  musicTimer = setTimeout(refreshMusic, 1000);
+}
+
 function openTab(id) {
   for (const button of document.querySelectorAll("[data-tab]")) {
     const active = button.dataset.tab === id;
     button.setAttribute("aria-pressed", active);
     $(button.dataset.tab).hidden = !active;
   }
-  const returning = $("rotatorPane").hidden && id !== "bar";
-  $("rotatorPane").hidden = id === "bar";
+  const showRotator = id !== "bar" && id !== "music";
+  const returning = $("rotatorPane").hidden && showRotator;
+  $("rotatorPane").hidden = !showRotator;
   $("barPane").hidden = id !== "bar";
+  $("musicPane").hidden = id !== "music";
+  if (id === "music") fitMusicCaption($("musicPreview"));
+  refreshMusic();
   if (returning) {
     preview.fit();
     showWarning();
@@ -250,13 +336,13 @@ for (const input of controls) {
   const key = input.dataset.key;
   if (input.type === "number") {
     [input.min, input.max] = RotatorConfig.limits[key];
-    input.step = /^(width|height|bar(Width|Height|Radius|Glow))$/.test(key) ? "1" : "any";
+    input.step = /^(width|height|music(Sync|Pause)Seconds|bar(Width|Height|Radius|Glow))$/.test(key) ? "1" : "any";
     input.required = true;
   }
   const commitControl = () => {
     if (input.type === "number" || input.type === "range") draft[key] = input.valueAsNumber;
     else if (input.type === "checkbox") draft[key] = input.checked;
-    else if (key === "autoFit") draft[key] = input.value === "true";
+    else if (key === "autoFit" || key === "musicAutoFit") draft[key] = input.value === "true";
     else if (key === "backgroundType") {
       // Keep the last style in JSON even when the background is turned off.
       draft.backgroundEnabled = input.value !== "none";
@@ -483,6 +569,7 @@ async function connect(handle) {
     $("reconnect").hidden = true;
     loadDraft(keep ? draft : saved);
     if (recovery) openTab("preferences");
+    else if (!$("music").hidden) refreshMusic();
     await rememberedFolder(handle).catch(() => {});
     await Promise.all([scanResources(), showHistory()]);
   } finally { lockEditor(false); }

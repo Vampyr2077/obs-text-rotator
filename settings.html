@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="assets/css/widget.css">
   <link rel="stylesheet" href="assets/css/settings.css">
   <script defer src="assets/js/config.js"></script>
+  <link rel="stylesheet" href="assets/css/now-playing.css">
   <script defer src="assets/js/storage.js"></script>
   <script defer src="assets/js/rotator.js"></script>
   <script defer src="assets/js/color-picker.js"></script>
@@ -34,6 +35,7 @@
       <button data-tab="fonts">Шрифты</button>
       <button data-tab="bar">Донат-полоска</button>
       <button data-tab="resources">Ресурсы</button>
+      <button data-tab="music">Музыка</button>
       <button data-tab="preferences">Настройки</button>
     </nav>
     <div class="workspace">
@@ -252,6 +254,55 @@
             <button data-download="icons">Загрузить медиафайл</button>
           </div>
         </section>
+        <section id="music" hidden>
+          <h2>Музыка</h2>
+          <p id="musicStatus" role="status"></p>
+          <p id="musicTrack"></p>
+          <p id="musicUpdated"></p>
+          <label>Интервал синхронизации с OBS, с
+            <input data-key="musicSyncSeconds" type="number">
+          </label>
+          <label>Задержка скрытия на паузе, с
+            <input data-key="musicPauseSeconds" type="number">
+          </label>
+          <details class="advanced">
+            <summary>Другие источники</summary>
+            <div>
+              <label class="check"><input type="checkbox" data-key="musicBrowser"> Браузер</label>
+            </div>
+          </details>
+          <details class="advanced" open>
+            <summary>Оформление плашки</summary>
+            <div>
+              <label class="check"><input type="checkbox" data-key="separateMusicFont"> Отдельный шрифт плашки</label>
+              <label>Шрифт плашки<select data-key="musicFont"></select></label>
+              <button type="button" id="copyMusicStyle">Скопировать глобальные настройки</button>
+              <div id="musicTextStyle" class="pair">
+                <label>Размер текста, px<input type="number" data-key="musicTextSize"></label>
+                <label>Выравнивание<select data-key="musicTextAlign"><option value="left">Слева</option><option value="center">По центру</option><option value="right">Справа</option></select></label>
+                <div>Цвет текста<input aria-label="Цвет текста плашки" type="color" data-key="musicTextColor"></div>
+                <label>Жирность текста<input type="number" data-key="musicTextWeight"></label>
+                <label>Межбуквенный интервал, px<input type="number" data-key="musicLetterSpacing"></label>
+                <label>Длинные строки<select data-key="musicAutoFit"><option value="true">Уменьшать шрифт</option><option value="false">Обрезать с многоточием</option></select></label>
+                <label>Тип фона<select data-key="musicBackgroundType"><option value="none">Отсутствует</option><option value="solid">Однотонный</option><option value="gradient">Градиент</option><option value="glass">Матовое стекло</option><option value="fade">Затухание к краям</option></select></label>
+                <label id="musicBackgroundOpacityField">Непрозрачность фона, %<input type="number" data-key="musicBackgroundOpacity"></label>
+                <div data-music-background="solid">Цвет фона<input aria-label="Цвет фона плашки" type="color" data-key="musicBackgroundColor"></div>
+                <div data-music-background="gradient" hidden>Начало градиента<input aria-label="Начало градиента плашки" type="color" data-key="musicGradientStartColor"></div>
+                <div data-music-background="gradient" hidden>Конец градиента<input aria-label="Конец градиента плашки" type="color" data-key="musicGradientEndColor"></div>
+                <label data-music-background="gradient" hidden>Угол градиента, °<input type="number" data-key="musicGradientAngle"></label>
+                <div data-music-background="glass" hidden>Оттенок стекла<input aria-label="Оттенок стекла плашки" type="color" data-key="musicGlassColor"></div>
+                <label data-music-background="glass" hidden>Яркость блика, %<input type="number" data-key="musicGlassShine"></label>
+                <label data-music-background="glass" hidden>Яркость обводки, %<input type="number" data-key="musicGlassBorder"></label>
+                <div data-music-background="fade" hidden>Цвет фона<input aria-label="Цвет затухающего фона плашки" type="color" data-key="musicFadeColor"></div>
+                <label data-music-background="fade" hidden>Затухание<select data-key="musicFadeDirection"><option value="both">С обеих сторон</option><option value="left">Слева</option><option value="right">Справа</option></select></label>
+                <label data-music-background="fade" hidden>Ширина затухания, %<input type="number" data-key="musicFadeWidth"></label>
+                <label>Скругление, px<input type="number" data-key="musicCornerRadius"></label>
+                <label>Отступ по бокам, px<input type="number" data-key="musicPaddingX"></label>
+                <label>Отступ сверху и снизу, px<input type="number" data-key="musicPaddingY"></label>
+              </div>
+            </div>
+          </details>
+        </section>
         <section id="preferences" hidden>
           <h2>Настройки</h2>
           <label>Проверять изменения в OBS каждые, с<input type="number" data-key="pollSeconds"></label>
@@ -285,6 +336,12 @@
           <span id="position"></span>
         </div>
         <p id="warning" role="status"></p>
+      </aside>
+      <aside class="panel" id="musicPane" hidden>
+        <h2>Предпросмотр плашки</h2>
+        <div class="canvas">
+          <div class="music-viewport music-preview-frame"><div id="musicPreview" class="music-caption">Исполнитель — Название трека</div></div>
+        </div>
       </aside>
       <aside class="panel" id="barPane" hidden>
         <div class="row spread"><h2>Предпросмотр полоски</h2><span class="size" id="barSize"></span></div>

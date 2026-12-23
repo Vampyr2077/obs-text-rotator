@@ -27,6 +27,75 @@ function prepareFont(name, file, refresh = false) {
   });
 }
 
+function paintPanelBackground(root, config) {
+  let fill = config.backgroundColor;
+  let edge = "none";
+  if (config.backgroundType === "gradient") {
+    fill = `linear-gradient(${config.gradientAngle}deg, ${config.gradientStartColor}, ${config.gradientEndColor})`;
+  } else if (config.backgroundType === "glass") {
+    const shine = config.glassShine / 100;
+    const border = config.glassBorder / 100;
+    fill = `linear-gradient(126deg, rgba(255,255,255,${shine}), transparent 32%, transparent 58%, rgba(220,242,255,${shine * 0.6})),
+      linear-gradient(175deg, ${config.glassColor}c0, ${config.glassColor})`;
+    edge = `inset 0 1px 0 rgba(255,255,255,${border}), inset 0 0 0 1px rgba(255,255,255,${border * 0.7}),
+      inset 0 -8px 26px rgba(220,242,255,${shine * 0.35})`;
+  } else if (config.backgroundType === "fade") {
+    const { fadeColor: color, fadeWidth: width, fadeDirection } = config;
+    const left = fadeDirection === "right" ? color : `${color}00, ${color} ${width}%`;
+    const right = fadeDirection === "left" ? color : `${color} ${100 - width}%, ${color}00`;
+    fill = `linear-gradient(to right, ${left}, ${right})`;
+  }
+  const { style } = root;
+  style.setProperty("--panel-fill", fill);
+  style.setProperty("--panel-edge", edge);
+  style.setProperty("--panel-opacity", config.backgroundEnabled ? config.backgroundOpacity / 100 : 0);
+}
+
+function paintMusicCaption(caption, config) {
+  const frame = caption.parentElement;
+  const { musicPaddingX: paddingX, musicPaddingY: paddingY } = config;
+  frame.style.paddingInline = `min(${paddingX}px, 45%)`;
+  frame.style.paddingBlock = `min(${paddingY}px, var(--music-padding-limit, ${paddingY}px))`;
+  frame.style.borderRadius = config.musicCornerRadius + "px";
+  paintPanelBackground(frame, {
+    backgroundType: config.musicBackgroundType,
+    backgroundEnabled: config.musicBackgroundType !== "none",
+    backgroundColor: config.musicBackgroundColor,
+    backgroundOpacity: config.musicBackgroundOpacity,
+    gradientStartColor: config.musicGradientStartColor,
+    gradientEndColor: config.musicGradientEndColor,
+    gradientAngle: config.musicGradientAngle,
+    glassColor: config.musicGlassColor,
+    glassShine: config.musicGlassShine,
+    glassBorder: config.musicGlassBorder,
+    fadeColor: config.musicFadeColor,
+    fadeDirection: config.musicFadeDirection,
+    fadeWidth: config.musicFadeWidth,
+  });
+  Object.assign(caption.style, RotatorConfig.musicTextStyle(config));
+  caption.dataset.musicSize = config.musicTextSize;
+  caption.dataset.musicAutoFit = config.musicAutoFit;
+  fitMusicCaption(caption);
+}
+
+function fitMusicCaption(caption) {
+  const size = Number(caption.dataset.musicSize);
+  if (!size) return;
+  caption.style.fontSize = size + "px";
+  if (caption.dataset.musicAutoFit !== "true" || !caption.clientWidth ||
+      caption.scrollWidth <= caption.clientWidth) return;
+
+  let low = 10;
+  let high = Math.floor(size);
+  while (low < high) {
+    const candidate = Math.ceil((low + high) / 2);
+    caption.style.fontSize = candidate + "px";
+    if (caption.scrollWidth <= caption.clientWidth) low = candidate;
+    else high = candidate - 1;
+  }
+  caption.style.fontSize = low + "px";
+}
+
 class Rotator {
   constructor(root, onChange = () => {}, iconSource = (name, revision) => "data/icons/" + encodeURIComponent(name) + "?v=" + revision) {
     this.root = root;
@@ -95,34 +164,10 @@ class Rotator {
     this.pendingConfig = JSON.stringify(config) === JSON.stringify(this.config) ? null : config;
   }
 
-  paintBackground(config) {
-    let fill = config.backgroundColor;
-    let edge = "none";
-    if (config.backgroundType === "gradient") {
-      fill = `linear-gradient(${config.gradientAngle}deg, ${config.gradientStartColor}, ${config.gradientEndColor})`;
-    } else if (config.backgroundType === "glass") {
-      const shine = config.glassShine / 100;
-      const border = config.glassBorder / 100;
-      fill = `linear-gradient(126deg, rgba(255,255,255,${shine}), transparent 32%, transparent 58%, rgba(220,242,255,${shine * 0.6})),
-        linear-gradient(175deg, ${config.glassColor}c0, ${config.glassColor})`;
-      edge = `inset 0 1px 0 rgba(255,255,255,${border}), inset 0 0 0 1px rgba(255,255,255,${border * 0.7}),
-        inset 0 -8px 26px rgba(220,242,255,${shine * 0.35})`;
-    } else if (config.backgroundType === "fade") {
-      const { fadeColor: color, fadeWidth: width, fadeDirection } = config;
-      const left = fadeDirection === "right" ? color : `${color}00, ${color} ${width}%`;
-      const right = fadeDirection === "left" ? color : `${color} ${100 - width}%, ${color}00`;
-      fill = `linear-gradient(to right, ${left}, ${right})`;
-    }
-    const { style } = this.root;
-    style.setProperty("--panel-fill", fill);
-    style.setProperty("--panel-edge", edge);
-    style.setProperty("--panel-opacity", config.backgroundEnabled ? config.backgroundOpacity / 100 : 0);
-  }
-
   configure(config) {
     this.config = config;
     this.queue = config.items.filter(item => item.enabled && item.title.trim());
-    this.paintBackground(config);
+    paintPanelBackground(this.root, config);
     this.root.style.textAlign = config.textAlign;
     this.content.style.justifySelf = config.textAlign;
     this.root.style.width = config.width + "px";

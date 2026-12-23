@@ -383,11 +383,17 @@ test("resource usage covers hidden rows and inherited fonts, detaching keeps unr
   const { Config } = createHarness();
   const cfg = Config.normalize({
     items: [{ title: "Hidden", icon: "logo.svg", enabled: false }, { title: "Other", icon: "other.png" }],
-    titleFont: "A.ttf", subtitleFont: "B.ttf", iconNames: { "logo.svg": "Logo" }
+    titleFont: "A.ttf", subtitleFont: "B.ttf", musicFont: "C.ttf", iconNames: { "logo.svg": "Logo" }
   });
   assert.match(Config.resourceUsage(cfg, "icons", "logo.svg")[0], /Hidden.*скрыта/);
-  assert.equal(Config.resourceUsage(cfg, "fonts", "A.ttf").length, 2);
+  assert.equal(Config.musicFontName(cfg), "A.ttf");
+  assert.equal(Config.resourceUsage(cfg, "fonts", "A.ttf").length, 3);
   assert.equal(Config.resourceUsage(cfg, "fonts", "B.ttf").length, 1);
+  cfg.separateMusicFont = true;
+  assert.equal(Config.musicFontName(cfg), "C.ttf");
+  assert.equal(Config.resourceUsage(cfg, "fonts", "A.ttf").length, 2);
+  Config.detachResource(cfg, "fonts", "C.ttf");
+  assert.equal(Config.musicFontName(cfg), "");
   Config.detachResource(cfg, "icons", "logo.svg");
   Config.detachResource(cfg, "fonts", "A.ttf");
   assert.equal(cfg.items[0].icon, "");
