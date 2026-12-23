@@ -13,6 +13,8 @@ let busy = false;
 let recovery = false;
 let selectedPresetId = "";
 let resources = [];
+const removals = new Map();
+let fontFiles = new Map();
 let iconURLs = new Map();
 window.rotatorIconURLs = iconURLs;
 
@@ -39,7 +41,7 @@ function message(text, error = false) {
 }
 
 function dirty() {
-  return JSON.stringify(saved) !== JSON.stringify(draft);
+  return removals.size > 0 || JSON.stringify(saved) !== JSON.stringify(draft);
 }
 
 function syncBackgroundControls() {
@@ -75,7 +77,10 @@ function updateStatus() {
   $("undo").disabled = !changed || busy;
   $("save").disabled = busy || !project || (!changed && !recovery);
   $("scan").disabled = busy || !project;
+  $("pendingResources").hidden = !removals.size;
+  $("pendingResources").textContent = removals.size ? "К удалению при сохранении — " + [...removals.keys()].join(", ") : "";
   if (recovery) message("Не удалось прочитать config.json. Восстановите копию или сохраните текущие настройки.", true);
+  else if (removals.size) message("Файлов к удалению при сохранении · " + removals.size);
   else if (changed) message(project ? "Есть несохранённые изменения" : "Черновик · подключите папку для сохранения");
   else message(project ? "Все изменения сохранены" : "Демонстрационный режим");
 }
@@ -264,7 +269,7 @@ function renderIcons() {
   for (const option of [...select.options]) option.remove();
   select.add(new Option("Без иконки", ""));
   const label = file => draft.iconNames[file] || file;
-  const files = [...iconURLs.keys()].sort((a, b) => label(a).localeCompare(label(b), "ru"));
+  const files = [...iconURLs.keys()].filter(file => !removals.has("icons/" + file)).sort((a, b) => label(a).localeCompare(label(b), "ru"));
   const counts = new Map();
   for (const file of files) counts.set(label(file), (counts.get(label(file)) || 0) + 1);
   for (const file of files) {
@@ -288,13 +293,14 @@ function renderFonts() {
   for (const key of ["titleFont", "subtitleFont"]) {
     const select = field(key);
     select.replaceChildren(new Option("Системный · Segoe UI", ""));
-    for (const name of resources) select.add(new Option(name, name));
+    for (const name of resources) if (!removals.has("fonts/" + name)) select.add(new Option(name, name));
     if (draft[key] && !resources.includes(draft[key])) select.add(new Option("Файл отсутствует · " + draft[key], draft[key]));
     select.value = draft[key];
   }
 }
 
 function loadDraft(config, presetId = "") {
+  removals.clear();
   draft = structuredClone(config);
   if (!Array.isArray(draft.profiles)) draft.profiles = [];
   selectedPresetId = presetId;
@@ -478,16 +484,22 @@ async function scanResources() {
   loadedFontFaces.clear();
   window.rotatorFontRevision = draft.fontRevision;
   resources = fonts.map(file => file.name).sort();
+  fontFiles = new Map(fonts.map(file => [file.name, file]));
   $("fontList").replaceChildren();
   $("iconList").replaceChildren();
   for (const file of fonts) {
+    if (removals.has("fonts/" + file.name)) continue;
     prepareFont(file.name, file);
     const line = document.createElement("div");
     line.textContent = file.name + " · Пример текста";
     line.style.fontFamily = loadedFonts.get(file.name) + ", sans-serif";
-    $("fontList").append(line);
+    const row = document.createElement("div");
+    row.className = "row";
+    row.append(line, removalButton("fonts", file));
+    $("fontList").append(row);
   }
   for (const file of icons) {
+    if (removals.has("icons/" + file.name)) continue;
     const url = URL.createObjectURL(file);
     iconURLs.set(file.name, url);
     const row = document.createElement("div");
@@ -514,12 +526,39 @@ async function scanResources() {
       updateStatus();
     };
     label.append(file.name, input);
-    row.append(image, label);
+    row.append(image, label, removalButton("icons", file));
     $("iconList").append(row);
   }
   renderFonts();
   renderIcons();
   updatePreview();
+}
+
+function removalButton(kind, file) {
+  const button = action("Удалить", "Удалить " + file.name, () => confirmResourceRemoval(kind, file));
+  button.className = "remove-file";
+  return button;
+}
+
+function confirmResourceRemoval(kind, file) {
+  const dialog = $("removeResource");
+  const uses = RotatorConfig.resourceUsage(draft, kind, file.name);
+  $("removeTitle").textContent = kind === "fonts" ? "Удалить шрифт?" : "Удалить иконку?";
+  $("removeFile").textContent = kind === "icons" && draft.iconNames[file.name] ? draft.iconNames[file.name] + " · " + file.name : file.name;
+  $("removeEffect").textContent = uses.length
+    ? (kind === "fonts" ? "Вместо него будет использоваться системный шрифт. " : "Привязки к иконке будут сняты. ") + "Используется: " + uses.join(", ")
+    : "Файл будет удалён при сохранении.";
+  $("resourceUsage").textContent = "Резервные копии сохраняют конфигурацию, но не сами файлы.";
+  $("cancelRemoval").onclick = () => dialog.close();
+  $("confirmRemoval").onclick = () => {
+    removals.set(kind + "/" + file.name, { kind, file });
+    RotatorConfig.detachResource(draft, kind, file.name);
+    dialog.close();
+    renderFonts(); renderIcons();
+    scanResources().catch(error => message("Не удалось обновить ресурсы: " + error.message, true));
+    updateStatus();
+  };
+  dialog.showModal();
 }
 
 async function showHistory() {
@@ -709,9 +748,14 @@ $("save").onclick = async () => {
   let failed = false;
   try {
     const config = RotatorConfig.normalize(draft);
-    result = await project.save(config);
+    const files = [...removals.values()];
+    result = await project.save(config, files);
     saved = config;
     recovery = false;
+    if (files.length) {
+      removals.clear();
+      await scanResources().catch(() => { result = result || "Сохранено. Обновите список ресурсов."; });
+    }
     await showHistory().catch(() => { result = "Сохранено. Список копий недоступен."; });
   } catch (error) {
     failed = true;
