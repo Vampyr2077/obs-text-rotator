@@ -6,6 +6,7 @@ const RotatorConfig = (() => {
   const defaults = {
     version: 1, pollSeconds: 60, intervalSeconds: 6, randomOrder: false,
     musicSyncSeconds: 1, musicPauseSeconds: 10, musicBrowser: false,
+    musicAnimation: "slide", musicDirection: "horizontal", musicMotionDurationMs: 520, musicAnimateFirst: true,
     separateMusicFont: false, musicFont: "",
     musicTextSize: 24, musicTextAlign: "left", musicTextColor: "#ffffff",
     musicTextWeight: 400, musicLetterSpacing: 0, musicAutoFit: false,
@@ -41,6 +42,7 @@ const RotatorConfig = (() => {
     barWidth: [20, 1920], barHeight: [8, 1080], barRadius: [0, 500], barGlow: [0, 40],
     pollSeconds: [1, 604800], intervalSeconds: [1, 3600], motionDurationMs: [100, 3000],
     musicSyncSeconds: [1, 60], musicPauseSeconds: [0, 60],
+    musicMotionDurationMs: [100, 3000],
     musicTextSize: [10, 120], musicTextWeight: [100, 900], musicLetterSpacing: [-3, 15],
     musicBackgroundOpacity: [0, 100], musicCornerRadius: [0, 1080],
     musicGradientAngle: [0, 360],
@@ -60,6 +62,7 @@ const RotatorConfig = (() => {
     fadeDirection: ["both", "left", "right"],
     iconMode: ["original", "title", "custom"],
     animation: ["slide", "fade", "zoom", "none"], direction: ["horizontal", "vertical"],
+    musicAnimation: ["slide", "fade", "zoom", "none"], musicDirection: ["horizontal", "vertical"],
     textAlign: ["left", "center", "right"],
     musicTextAlign: ["left", "center", "right"]
   };
@@ -164,6 +167,10 @@ const RotatorConfig = (() => {
     return {
       separateMusicFont: true,
       musicFont: config.titleFont,
+      musicAnimation: config.animation,
+      musicDirection: config.direction,
+      musicMotionDurationMs: config.motionDurationMs,
+      musicAnimateFirst: config.animateFirst,
       musicTextSize: config.titleSize,
       musicTextAlign: config.textAlign,
       musicTextColor: config.textColor,

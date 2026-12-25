@@ -259,31 +259,40 @@
           <p id="musicStatus" role="status"></p>
           <p id="musicTrack"></p>
           <p id="musicUpdated"></p>
-          <label>Интервал синхронизации с OBS, с
-            <input data-key="musicSyncSeconds" type="number">
-          </label>
-          <label>Задержка скрытия на паузе, с
-            <input data-key="musicPauseSeconds" type="number">
-          </label>
           <details class="advanced">
-            <summary>Другие источники</summary>
+            <summary>Общие</summary>
             <div>
-              <label class="check"><input type="checkbox" data-key="musicBrowser"> Браузер</label>
+              <label>Интервал синхронизации с OBS, с
+                <input data-key="musicSyncSeconds" type="number">
+              </label>
+              <label>Задержка скрытия на паузе, с
+                <input data-key="musicPauseSeconds" type="number">
+              </label>
+              <div role="group" aria-labelledby="musicSourcesLabel">
+                <div id="musicSourcesLabel">Другие источники:</div>
+                <label class="check"><input type="checkbox" data-key="musicBrowser"> Браузер</label>
+              </div>
             </div>
           </details>
           <details class="advanced" open>
-            <summary>Оформление плашки</summary>
+            <summary>Текст</summary>
             <div>
               <label class="check"><input type="checkbox" data-key="separateMusicFont"> Отдельный шрифт плашки</label>
               <label>Шрифт плашки<select data-key="musicFont"></select></label>
-              <button type="button" id="copyMusicStyle">Скопировать глобальные настройки</button>
-              <div id="musicTextStyle" class="pair">
+              <div class="pair">
                 <label>Размер текста, px<input type="number" data-key="musicTextSize"></label>
                 <label>Выравнивание<select data-key="musicTextAlign"><option value="left">Слева</option><option value="center">По центру</option><option value="right">Справа</option></select></label>
                 <div>Цвет текста<input aria-label="Цвет текста плашки" type="color" data-key="musicTextColor"></div>
                 <label>Жирность текста<input type="number" data-key="musicTextWeight"></label>
                 <label>Межбуквенный интервал, px<input type="number" data-key="musicLetterSpacing"></label>
-                <label>Длинные строки<select data-key="musicAutoFit"><option value="true">Уменьшать шрифт</option><option value="false">Обрезать с многоточием</option></select></label>
+                <label>Длинные строки<select data-key="musicAutoFit"><option value="true">Сначала уменьшать шрифт</option><option value="false">Бегущая строка</option></select></label>
+              </div>
+            </div>
+          </details>
+          <details class="advanced">
+            <summary>Фон</summary>
+            <div>
+              <div id="musicBackgroundStyle" class="pair">
                 <label>Тип фона<select data-key="musicBackgroundType"><option value="none">Отсутствует</option><option value="solid">Однотонный</option><option value="gradient">Градиент</option><option value="glass">Матовое стекло</option><option value="fade">Затухание к краям</option></select></label>
                 <label id="musicBackgroundOpacityField">Непрозрачность фона, %<input type="number" data-key="musicBackgroundOpacity"></label>
                 <div data-music-background="solid">Цвет фона<input aria-label="Цвет фона плашки" type="color" data-key="musicBackgroundColor"></div>
@@ -302,6 +311,18 @@
               </div>
             </div>
           </details>
+          <details class="advanced">
+            <summary>Анимация</summary>
+            <div>
+              <div class="pair">
+                <label>Анимация<select data-key="musicAnimation"><option value="slide">Слайд</option><option value="fade">Затухание</option><option value="zoom">Увеличение</option><option value="none">Без анимации</option></select></label>
+                <label>Направление<select data-key="musicDirection"><option value="horizontal">Горизонтально</option><option value="vertical">Вертикально</option></select></label>
+                <label>Длительность одной фазы, мс<input type="number" data-key="musicMotionDurationMs"></label>
+                <label class="check"><input type="checkbox" data-key="musicAnimateFirst">Анимировать первое появление</label>
+              </div>
+            </div>
+          </details>
+          <button type="button" id="copyMusicStyle">Скопировать глобальные настройки</button>
         </section>
         <section id="preferences" hidden>
           <h2>Настройки</h2>
@@ -340,8 +361,9 @@
       <aside class="panel" id="musicPane" hidden>
         <h2>Предпросмотр плашки</h2>
         <div class="canvas">
-          <div class="music-viewport music-preview-frame"><div id="musicPreview" class="music-caption">Исполнитель — Название трека</div></div>
+          <div class="music-viewport music-preview-frame"><div id="musicPreview" class="music-caption"><span>Исполнитель — Название трека</span></div></div>
         </div>
+        <button type="button" id="previewMusicTransition">Проверить переход</button>
       </aside>
       <aside class="panel" id="barPane" hidden>
         <div class="row spread"><h2>Предпросмотр полоски</h2><span class="size" id="barSize"></span></div>

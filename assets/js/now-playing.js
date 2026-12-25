@@ -1,6 +1,8 @@
 "use strict";
 
 const track = document.getElementById("track");
+const transition = new MusicTransition(track);
+let musicConfig = RotatorConfig.defaults();
 const maxAge = 5000;
 let lastState;
 let hideTimer;
@@ -20,6 +22,7 @@ async function refreshMusicStyle(signal) {
   const response = await fetch("data/config.json", { cache: "no-store", signal });
   if (!response.ok) return;
   const config = RotatorConfig.normalize(await response.json());
+  musicConfig = config;
   musicFont = RotatorConfig.musicFontName(config);
   const refresh = fontRevision !== undefined && fontRevision !== config.fontRevision;
   fontRevision = window.rotatorFontRevision = config.fontRevision;
@@ -42,12 +45,12 @@ function renderTrack() {
     (lastState?.status === "Paused" && pausedFor >= 0 && pausedFor < pauseDelay);
   const title = typeof lastState?.title === "string" ? lastState.title.trim() : "";
   const artist = typeof lastState?.artist === "string" ? lastState.artist.trim() : "";
-  track.textContent = showTrack && age >= 0 && age < maxAge && title
+  const text = showTrack && age >= 0 && age < maxAge && title
     ? [artist, title].filter(Boolean).join(" — ")
     : "";
-  track.parentElement.classList.toggle("music-empty", !track.textContent);
-  fitMusicCaption(track);
-  if (track.textContent && lastState.status === "Paused") {
+  const animateHide = lastState?.status === "Paused" && pausedFor >= pauseDelay;
+  transition.show(text, musicConfig, { animateHide });
+  if (text && lastState.status === "Paused") {
     hideTimer = setTimeout(renderTrack, pauseDelay - pausedFor);
   }
 }
@@ -65,9 +68,9 @@ async function refreshTrack() {
   } catch {
     // Keep the last snapshot until it expires.
   } finally {
-    renderTrack();
     await styleRequest;
     clearTimeout(timeout);
+    renderTrack();
     setTimeout(refreshTrack, seconds(lastState?.syncSeconds, 1, 1) * 1000);
   }
 }

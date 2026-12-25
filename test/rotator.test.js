@@ -134,11 +134,12 @@ function createHarness() {
     clearTimeout(id) { timers.delete(id); }
   });
   vm.runInContext(configSource + "\nglobalThis.TestConfig = RotatorConfig;", context);
-  vm.runInContext(rotatorSource + "\nglobalThis.TestRotator = Rotator;", context);
+  vm.runInContext(rotatorSource + "\nglobalThis.TestRotator = Rotator; globalThis.TestMusicTransition = MusicTransition;", context);
   vm.runInContext(storageSource + "\nglobalThis.TestProjectFolder = ProjectFolder;", context);
   return {
     Config: context.TestConfig,
     Rotator: context.TestRotator,
+    MusicTransition: context.TestMusicTransition,
     ProjectFolder: context.TestProjectFolder,
     root: new FakeElement(),
     nextTimer() {
@@ -156,6 +157,87 @@ function createHarness() {
 function config(Config, items, overrides = {}) {
   return Config.normalize({ ...Config.defaults(), animation: "none", animateFirst: false, items, ...overrides });
 }
+
+test("music copies both phases of rotator transitions and keeps the latest track", () => {
+  const h = createHarness();
+  const player = new h.Rotator(h.root);
+  const caption = new FakeElement();
+  caption.firstElementChild = new FakeElement();
+  caption.parentElement = { classList: { toggle() {} } };
+  const music = new h.MusicTransition(caption);
+  const record = (frames, options) => ({
+    frames: JSON.stringify(frames), options: JSON.stringify(options),
+    cancel() {}, finish() { this.onfinish({ target: this }); }
+  });
+  player.content.animate = caption.animate = caption.parentElement.animate = record;
+  for (const [animation, direction] of [["slide", "horizontal"], ["slide", "vertical"], ["fade", "horizontal"], ["zoom", "horizontal"]]) {
+    const cfg = config(h.Config, [], { animation, direction, motionDurationMs: 370 });
+    Object.assign(cfg, h.Config.musicStyleFromRotator(cfg));
+    player.config = cfg;
+    music.show("", cfg);
+    music.show("First", cfg);
+    assert.equal(music.effect, null);
+    music.show("Second", cfg);
+    const exit = music.effect;
+    player.animate(false, () => {});
+    assert.equal(exit.frames, player.effect.frames);
+    assert.equal(exit.options, player.effect.options);
+    music.show("Third", cfg);
+    assert.equal(music.effect, exit);
+    assert.equal(caption.firstElementChild.textContent, "First");
+    exit.finish();
+    assert.equal(caption.firstElementChild.textContent, "Third");
+    player.animate(true, () => {});
+    assert.equal(music.effect.frames, player.effect.frames);
+    assert.equal(music.effect.options, player.effect.options);
+    const entry = music.effect;
+    music.show("Third", cfg);
+    assert.equal(music.effect, entry);
+    music.show("", cfg);
+    entry.finish();
+    assert.equal(caption.firstElementChild.textContent, "");
+    music.show("Paused", cfg);
+    music.show("", cfg, { animateHide: true });
+    const hide = music.effect;
+    assert.equal(hide.frames, exit.frames);
+    assert.equal(caption.firstElementChild.textContent, "Paused");
+    music.show("", cfg, { animateHide: true });
+    assert.equal(music.effect, hide);
+    music.show("Paused", cfg);
+    hide.finish();
+    assert.equal(caption.firstElementChild.textContent, "Paused");
+    music.show("", cfg, { animateHide: true });
+    music.effect.finish();
+    assert.equal(caption.firstElementChild.textContent, "");
+  }
+  const noMotion = h.Config.defaults();
+  noMotion.musicAnimation = "none";
+  music.show("First", noMotion);
+  music.show("Second", noMotion);
+  assert.equal(caption.firstElementChild.textContent, "Second");
+  assert.equal(music.effect, null);
+});
+
+test("music scrolls overflowing text and stops scrolling when the caption fits", () => {
+  const h = createHarness();
+  const caption = new FakeElement();
+  caption.parentElement = { classList: { toggle() {} } };
+  const line = caption.firstElementChild = new FakeElement();
+  caption.dataset.musicSize = "24";
+  caption.dataset.musicAutoFit = "false";
+  caption.clientWidth = 100;
+  line.offsetWidth = 200;
+  const music = new h.MusicTransition(caption);
+  const cfg = h.Config.defaults();
+  cfg.musicAnimation = "none";
+  music.show("Long track", cfg);
+  assert.equal(line.dataset.scroll, "Long track");
+  music.show("Long track", cfg);
+  assert.equal(line.dataset.scroll, "Long track");
+  line.offsetWidth = 100;
+  music.show("Fits", cfg);
+  assert.equal(line.dataset.scroll, undefined);
+});
 
 test("background modes keep legacy colors, reset glass edges and fade only the panel", () => {
   const h = createHarness();

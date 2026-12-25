@@ -33,9 +33,30 @@
   color: white;
   font: 24px "Segoe UI", system-ui, sans-serif;
   min-width: 0;
-  width: 100%;
+  width: max-content;
+  max-width: 100%;
   overflow: hidden;
   white-space: nowrap;
-  text-overflow: ellipsis;
   text-shadow: 0 1px 3px black;
+}
+
+.music-caption > span {
+  position: relative;
+  display: block;
+  width: max-content;
+}
+
+.music-caption > span[data-scroll] {
+  animation: music-scroll var(--scroll-duration) linear 1s infinite;
+}
+
+.music-caption > span[data-scroll]::after {
+  content: attr(data-scroll);
+  position: absolute;
+  left: calc(100% + 48px);
+  top: 0;
+}
+
+@keyframes music-scroll {
+  to { transform: translateX(calc(-100% - 48px)); }
 }

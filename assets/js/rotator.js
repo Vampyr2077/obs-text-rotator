@@ -53,6 +53,7 @@ function paintPanelBackground(root, config) {
 
 function paintMusicCaption(caption, config) {
   const frame = caption.parentElement;
+  frame.style.justifyContent = config.musicTextAlign;
   const { musicPaddingX: paddingX, musicPaddingY: paddingY } = config;
   frame.style.paddingInline = `min(${paddingX}px, 45%)`;
   frame.style.paddingBlock = `min(${paddingY}px, var(--music-padding-limit, ${paddingY}px))`;
@@ -81,19 +82,116 @@ function paintMusicCaption(caption, config) {
 function fitMusicCaption(caption) {
   const size = Number(caption.dataset.musicSize);
   if (!size) return;
+  const line = caption.firstElementChild;
   caption.style.fontSize = size + "px";
-  if (caption.dataset.musicAutoFit !== "true" || !caption.clientWidth ||
-      caption.scrollWidth <= caption.clientWidth) return;
+  if (!caption.clientWidth) return;
 
-  let low = 10;
-  let high = Math.floor(size);
-  while (low < high) {
-    const candidate = Math.ceil((low + high) / 2);
-    caption.style.fontSize = candidate + "px";
-    if (caption.scrollWidth <= caption.clientWidth) low = candidate;
-    else high = candidate - 1;
+  if (caption.dataset.musicAutoFit === "true" && line.offsetWidth > caption.clientWidth) {
+    let low = 10;
+    let high = Math.floor(size);
+    while (low < high) {
+      const candidate = Math.ceil((low + high) / 2);
+      caption.style.fontSize = candidate + "px";
+      if (line.offsetWidth <= caption.clientWidth) low = candidate;
+      else high = candidate - 1;
+    }
+    caption.style.fontSize = low + "px";
   }
-  caption.style.fontSize = low + "px";
+  if (line.offsetWidth > caption.clientWidth) {
+    line.dataset.scroll = line.textContent;
+    line.style.setProperty("--scroll-duration", (line.offsetWidth + 48) / 45 + "s");
+  } else {
+    delete line.dataset.scroll;
+  }
+}
+
+function animateContent(content, config, entering, done) {
+  const { animation, direction, motionDurationMs } = config;
+  const axis = direction === "vertical" ? "Y" : "X";
+  const transforms = {
+    slide: "translate" + axis + "(" + (entering ? 36 : -36) + "px)",
+    zoom: entering ? "scale(1.05)" : "scale(.94)",
+    fade: "none"
+  };
+  const frames = [{ opacity: 0, transform: transforms[animation] }, { opacity: 1, transform: "none" }];
+  const effect = content.animate(entering ? frames : frames.reverse(), { duration: motionDurationMs, easing: "ease" });
+  effect.onfinish = done;
+  return effect;
+}
+
+class MusicTransition {
+  constructor(caption) {
+    this.caption = caption;
+    this.line = caption.firstElementChild;
+    this.target = this.line.textContent;
+    this.effect = null;
+  }
+
+  show(text, config, { replay = false, animateHide = false } = {}) {
+    if (!replay && text === this.target && !this.effect) return;
+    this.motion = {
+      animation: config.musicAnimation,
+      direction: config.musicDirection,
+      motionDurationMs: config.musicMotionDurationMs,
+    };
+    if ((!text && !animateHide) || this.motion.animation === "none") {
+      this.target = text;
+      this.effect?.cancel();
+      this.effect = null;
+      this.leaving = false;
+      this.hiding = false;
+      this.display();
+      return;
+    }
+    if (!replay && text === this.target) return;
+    this.target = text;
+    if (this.hiding) {
+      this.effect.cancel();
+      this.effect = null;
+      this.hiding = false;
+      if (text === this.line.textContent) return;
+    }
+    if (!text) {
+      this.effect?.cancel();
+      this.leaving = false;
+      this.hiding = true;
+      this.effect = animateContent(this.caption.parentElement, this.motion, false, event => {
+        if (event.target !== this.effect) return;
+        this.hiding = false;
+        this.effect = null;
+        this.display();
+      });
+      return;
+    }
+    // Keep only the newest track while the previous title is leaving.
+    if (this.leaving) return;
+    this.effect?.cancel();
+    if (!this.line.textContent) {
+      this.display();
+      if (config.musicAnimateFirst) this.enter();
+      return;
+    }
+    this.leaving = true;
+    this.effect = animateContent(this.caption, this.motion, false, event => {
+      if (event.target !== this.effect) return;
+      this.leaving = false;
+      this.display();
+      this.enter();
+    });
+  }
+
+  display() {
+    delete this.line.dataset.scroll;
+    this.line.textContent = this.target;
+    this.caption.parentElement.classList.toggle("music-empty", !this.target);
+    fitMusicCaption(this.caption);
+  }
+
+  enter() {
+    this.effect = animateContent(this.caption, this.motion, true, event => {
+      if (event.target === this.effect) this.effect = null;
+    });
+  }
 }
 
 class Rotator {
@@ -318,18 +416,9 @@ class Rotator {
   }
 
   animate(entering, done) {
-    const { animation, direction, motionDurationMs } = this.config;
-    if (animation === "none") return done();
-    const axis = direction === "vertical" ? "Y" : "X";
-    const transforms = {
-      slide: "translate" + axis + "(" + (entering ? 36 : -36) + "px)",
-      zoom: entering ? "scale(1.05)" : "scale(.94)",
-      fade: "none"
-    };
-    const frames = [{ opacity: 0, transform: transforms[animation] }, { opacity: 1, transform: "none" }];
-    this.effect = this.content.animate(entering ? frames : frames.reverse(), { duration: motionDurationMs, easing: "ease" });
-    this.effect.onfinish = event => {
+    if (this.config.animation === "none") return done();
+    this.effect = animateContent(this.content, this.config, entering, event => {
       if (event.target === this.effect) done();
-    };
+    });
   }
 }

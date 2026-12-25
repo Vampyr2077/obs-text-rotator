@@ -17,6 +17,7 @@ const pending = (kind, name) => removals.has(kind + "/" + name);
 const iconURLs = new Map();
 const iconFiles = new Map();
 const downloadButtons = document.querySelectorAll("[data-download]");
+const musicTransition = new MusicTransition($("musicPreview"));
 [$("iconGap").min, $("iconGap").max] = RotatorConfig.limits.iconGap;
 
 const preview = new Rotator($("preview"), item => {
@@ -91,6 +92,10 @@ $("copyMusicStyle").onclick = () => {
   updatePreview();
 };
 
+$("previewMusicTransition").onclick = () => {
+  musicTransition.show(musicTransition.target, draft, { replay: true });
+};
+
 window.addEventListener("resize", () => fitMusicCaption($("musicPreview")));
 
 function updatePreview(index = draft.items.indexOf(preview.queue?.[preview.index])) {
@@ -103,10 +108,13 @@ function updatePreview(index = draft.items.indexOf(preview.queue?.[preview.index
   for (const id of ["play", "previous", "next"]) $(id).disabled = !multiple;
   field("direction").disabled = draft.animation !== "slide";
   field("motionDurationMs").disabled = field("animateFirst").disabled = draft.animation === "none";
+  field("musicDirection").disabled = draft.musicAnimation !== "slide";
+  field("musicMotionDurationMs").disabled = field("musicAnimateFirst").disabled =
+    $("previewMusicTransition").disabled = draft.musicAnimation === "none";
   field("subtitleFont").disabled = !draft.separateSubtitleFont;
   updateMusicPreviewFont();
   $("musicBackgroundOpacityField").hidden = draft.musicBackgroundType === "none";
-  for (const group of $("musicTextStyle").querySelectorAll("[data-music-background]")) {
+  for (const group of $("musicBackgroundStyle").querySelectorAll("[data-music-background]")) {
     group.hidden = group.dataset.musicBackground !== draft.musicBackgroundType;
   }
   paintMusicCaption($("musicPreview"), draft);
@@ -304,8 +312,7 @@ async function refreshMusic() {
     : "";
   if ($("musicStatus").textContent !== status) $("musicStatus").textContent = status;
   $("musicTrack").textContent = track;
-  $("musicPreview").textContent = track || "Исполнитель — Название трека";
-  fitMusicCaption($("musicPreview"));
+  musicTransition.show(track || "Исполнитель — Название трека", draft);
   $("musicUpdated").textContent = Number.isFinite(state?.updatedAt)
     ? "Последнее обновление: " + new Date(state.updatedAt).toLocaleTimeString("ru-RU")
     : "";
