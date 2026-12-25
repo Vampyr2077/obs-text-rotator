@@ -1,0 +1,66 @@
+.music-viewport {
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  padding: 3px 8px;
+}
+
+.music-viewport::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background: var(--panel-fill, transparent);
+  box-shadow: var(--panel-edge, none);
+  opacity: var(--panel-opacity, 0);
+}
+
+.music-viewport.music-empty::before {
+  opacity: 0;
+}
+
+.music-viewport.music-empty .season-effects { display: none; }
+
+.music-preview-frame {
+  width: min(600px, 100%);
+  min-height: 40px;
+}
+
+.music-caption {
+  position: relative;
+  z-index: 1;
+  color: white;
+  font: 24px "Segoe UI", system-ui, sans-serif;
+  min-width: 0;
+  width: max-content;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px black;
+}
+
+.music-caption > span {
+  position: relative;
+  display: block;
+  width: max-content;
+}
+
+.music-caption > span[data-scroll] {
+  animation: music-scroll var(--scroll-duration) linear 1s infinite;
+}
+
+.music-caption > span[data-scroll]::after {
+  content: attr(data-scroll);
+  position: absolute;
+  left: calc(100% + 48px);
+  top: 0;
+}
+
+@keyframes music-scroll {
+  to { transform: translateX(calc(-100% - 48px)); }
+}

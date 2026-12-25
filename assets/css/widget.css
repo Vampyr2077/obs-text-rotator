@@ -16,15 +16,19 @@
   content: "";
   position: absolute;
   inset: 0;
-  z-index: -1;
+  z-index: 0;
   pointer-events: none;
   border-radius: inherit;
   background: var(--panel-fill, transparent);
   box-shadow: var(--panel-edge, none);
   opacity: var(--panel-opacity, 0);
 }
+:is(.rotator, .music-viewport) .season-effects { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
+:is(.rotator, .music-viewport) .season-particle { position: absolute; top: -12px; display: block; opacity: .62; pointer-events: none; }
 .rotator .content { display: flex; align-items: center; width: max-content; max-width: 100%; }
-.rotator .icon-frame { flex: none; mask: none right center / contain no-repeat; }
+:is(.rotator, .music-viewport) .season-effects ~ .content { position: relative; z-index: 1; }
+.rotator .icon-frame { display: flex; align-items: center; justify-content: center; flex: none; mask: none right center / contain no-repeat; }
+.rotator .icon-frame:has(img[hidden]):has(video[hidden]) { display: none; }
 .rotator .icon-frame[hidden] { display: none; }
 .rotator .icon-frame :is(img, video):not([hidden]) { display: block; object-fit: contain; object-position: right center; }
 .rotator .copy { min-width: 0; }
@@ -33,8 +37,31 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  line-height: 1.15;
+  line-height: 1.3;
 }
 .rotator .eyebrow { font-size: 12px; letter-spacing: 1px; }
 .rotator .subtitle { text-decoration: underline; text-underline-offset: 2px; }
 .rotator .copy > div:empty { display: none; }
+
+/* Seasonal decoration and gentle idle motion are layered behind and around the text. */
+.rotator[data-idle-motion="float"] .icon-frame,
+.rotator[data-idle-motion="wave"] .icon-frame { animation: idle-icon var(--idle-icon-duration, 4.8s) ease-in-out infinite alternate; }
+.rotator[data-idle-motion="float"] .headline { animation: idle-line var(--idle-title-duration, 5.2s) ease-in-out infinite alternate; }
+.rotator[data-idle-motion="float"] .subtitle,
+.rotator[data-idle-motion="wave"] .subtitle { animation: idle-line var(--idle-subtitle-duration, 4.4s) ease-in-out var(--idle-subtitle-delay, -2.2s) infinite alternate; }
+:is(.rotator, .music-viewport) .letter-motion { display: inline-block; white-space: pre; animation: idle-letter var(--idle-wave-duration, 2.6s) ease-in-out infinite alternate; }
+.music-viewport[data-idle-motion="float"] .music-caption { animation: idle-line var(--idle-title-duration, 5.2s) ease-in-out infinite alternate; }
+@keyframes idle-icon { from { transform: translateY(var(--idle-icon-shift-negative, -3px)) rotate(var(--idle-icon-tilt-negative, -3deg)); } to { transform: translateY(var(--idle-icon-shift-positive, 3px)) rotate(var(--idle-icon-tilt-positive, 3deg)); } }
+@keyframes idle-line { from { transform: translate(var(--idle-line-x-negative, -2px), var(--idle-line-y-negative, -.75px)); } to { transform: translate(var(--idle-line-x-positive, 2px), var(--idle-line-y-positive, .75px)); } }
+@keyframes idle-letter { from { transform: translateY(var(--idle-letter-shift-negative, -.025em)); } to { transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { :is(.rotator, .music-viewport)[data-idle-motion] :is(.icon-frame, .headline, .subtitle, .letter-motion, .music-caption) { animation: none !important; } }
+
+:is(.rotator, .music-viewport)[data-season="winter"] .season-particle { width: 6px; height: 6px; border-radius: 50%; background: #e8f6ff; box-shadow: 0 0 7px 2px #a9dfff99; animation: season-snow 7s linear infinite; }
+:is(.rotator, .music-viewport)[data-season="spring"] .season-particle { width: 9px; height: 13px; border-radius: 80% 15% 80% 15%; background: linear-gradient(135deg,#ffd5e6,#ee8fb5); animation: season-petal 8s ease-in-out infinite; }
+:is(.rotator, .music-viewport)[data-season="summer"] .season-particle { top: 25%; width: 5px; height: 5px; border-radius: 50%; background: #ffe89a; box-shadow: 0 0 9px 3px #ffd16688; animation: season-firefly 6s ease-in-out infinite; }
+:is(.rotator, .music-viewport)[data-season="autumn"] .season-particle { width: 11px; height: 15px; border-radius: 90% 5% 90% 5%; background: linear-gradient(135deg,#e9a34b,#a84325); animation: season-leaf 8s ease-in-out infinite; }
+@keyframes season-snow { from { transform: translate3d(0,-12px,0); } to { transform: translate3d(var(--drift),var(--season-fall),0); } }
+@keyframes season-petal { 0% { transform: translate3d(0,-15px,0) rotate(0); } 50% { transform: translate3d(var(--drift),45px,0) rotate(150deg); } 100% { transform: translate3d(var(--reverse-drift),var(--season-fall),0) rotate(320deg); } }
+@keyframes season-firefly { 0%,100% { transform: translate3d(0,8px,0); opacity:.15; } 50% { transform: translate3d(var(--drift),-14px,0); opacity:.9; } }
+@keyframes season-leaf { 0% { transform: translate3d(0,-15px,0) rotate(0); } 50% { transform: translate3d(var(--drift),45px,0) rotate(var(--half-spin)); } 100% { transform: translate3d(var(--reverse-drift),var(--season-fall),0) rotate(var(--spin)); } }
+@media (prefers-reduced-motion: reduce) { :is(.rotator, .music-viewport) .season-particle { display:none; animation:none !important; } }

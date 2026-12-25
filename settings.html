@@ -6,6 +6,7 @@
   <title>Text Rotator · Редактор OBS</title>
   <link rel="stylesheet" href="assets/css/widget.css">
   <link rel="stylesheet" href="assets/css/settings.css">
+  <link rel="stylesheet" href="assets/css/now-playing.css">
   <script defer src="assets/js/config.js"></script>
   <script defer src="assets/js/storage.js"></script>
   <script defer src="assets/js/rotator.js"></script>
@@ -34,8 +35,19 @@
       <button data-tab="fonts">Шрифты</button>
       <button data-tab="bar">Донат-полоска</button>
       <button data-tab="resources">Ресурсы</button>
+      <button data-tab="music">Музыка</button>
       <button data-tab="preferences">Настройки</button>
     </nav>
+    <section id="presetBar" class="panel preset-bar" aria-label="Личные пресеты">
+      <label>Профиль для игры<select id="profileSelect"><option value="">Сохранённая конфигурация</option></select></label>
+      <label>Название пресета<input id="presetName" maxlength="40" placeholder="Например, Valorant"></label>
+      <div class="row preset-actions">
+        <button id="presetSave">Сохранить как пресет</button>
+        <button id="presetUpdate" disabled>Обновить выбранный</button>
+        <button id="presetDelete" disabled>Удалить</button>
+      </div>
+      <p id="presetStatus">Пресеты сохраняют надписи и все настройки виджета. Выбор сохранённой конфигурации вернёт последние записанные настройки. Для применения изменений в OBS нажмите «Сохранить».</p>
+    </section>
     <div class="workspace">
       <div class="panel controls">
         <section id="messages">
@@ -44,6 +56,7 @@
           <div id="fields">
             <label>Заголовок<input id="title" maxlength="500" placeholder="Текст надписи"></label>
             <label>Подзаголовок<input id="subtitle" maxlength="500" placeholder="Необязательно"></label>
+            <label class="check"><input type="checkbox" id="enabled">Показывать</label>
             <div class="pair">
               <label>Иконка<select id="icon"><button type="button"><selectedcontent></selectedcontent></button></select></label>
               <label>Отступ от иконки, px<input type="number" step="any" id="iconGap"></label>
@@ -52,6 +65,12 @@
               <summary>Расширенные настройки</summary>
               <div>
                 <label>Длительность показа, с<input type="number" min="1" max="3600" step="any" id="durationSeconds"></label>
+                <label>Движение этой надписи<select id="itemIdleMotion">
+                  <option value="">Как в общих настройках</option>
+                  <option value="none">Без движения</option>
+                  <option value="float">Покачивание</option>
+                  <option value="wave">Волна по буквам</option>
+                </select></label>
                 <div class="pair" id="itemTint">
                   <label>Окраска иконки<select id="iconMode">
                     <option value="">Как в оформлении</option>
@@ -69,13 +88,19 @@
           <h2>Переходы</h2>
           <label>Общий интервал, с<input type="number" data-key="intervalSeconds"></label>
           <div class="pair">
+            <label>Движение в покое<select data-key="idleMotion"><option value="none">Нет</option><option value="float">Покачивание вразнобой</option><option value="wave">Волна по буквам</option></select></label>
             <label>Анимация<select data-key="animation"><option value="slide">Слайд</option><option value="fade">Затухание</option><option value="zoom">Увеличение</option><option value="none">Без анимации</option></select></label>
             <label>Направление<select data-key="direction"><option value="horizontal">Горизонтально</option><option value="vertical">Вертикально</option></select></label>
           </div>
+          <p>Движение в покое работает отдельно от перехода между надписями и остаётся мягким, чтобы текст было легко читать.</p>
           <details class="advanced">
             <summary>Расширенные настройки</summary>
             <div>
               <label class="check"><input type="checkbox" data-key="randomOrder">Перемешивать после каждого круга</label>
+              <div class="pair">
+                <label>Скорость движения, %<input type="range" min="50" max="200" step="5" data-key="idleMotionSpeed"><output>100%</output></label>
+                <label>Интенсивность движения, %<input type="range" min="0" max="300" step="5" data-key="idleMotionIntensity"><output>100%</output></label>
+              </div>
               <label>Длительность одной фазы, мс<input type="number" data-key="motionDurationMs"></label>
               <label class="check"><input type="checkbox" data-key="animateFirst">Анимировать первое появление</label>
               <p>При повторном показе источника очередь начинается с первой надписи.</p>
@@ -84,6 +109,19 @@
         </section>
         <section id="appearance" hidden>
           <h2>Оформление</h2>
+          <details class="advanced" open>
+            <summary>Сезонный профиль</summary>
+            <div>
+              <label>Профиль виджета<select data-key="seasonProfile">
+                <option value="none">Без сезона</option>
+                <option value="winter">Зима · снег</option>
+                <option value="spring">Весна · лепестки</option>
+                <option value="summer">Лето · светлячки</option>
+                <option value="autumn">Осень · листья</option>
+              </select></label>
+              <p>Профиль задаёт сезонные цвета, фон и эффект. При выборе «Без сезона» используются обычные настройки фона.</p>
+            </div>
+          </details>
           <details class="advanced" open>
             <summary>Текст и цвета</summary>
             <div>
@@ -112,13 +150,15 @@
           <details class="advanced">
             <summary>Фон</summary>
             <div>
-              <label>Тип фона<select data-key="backgroundType">
-                <option value="none">Отсутствует</option>
-                <option value="solid">Однотонный</option>
-                <option value="gradient">Градиент</option>
-                <option value="glass">Матовое стекло</option>
-                <option value="fade">Затухание к краям</option>
-              </select></label>
+              <label id="seasonBackgroundOverride" class="check" hidden><input type="checkbox" data-key="seasonBackgroundCustom">Настроить фон профиля</label>
+              <p id="seasonBackgroundNote" hidden></p>
+              <label id="backgroundTypeRow">Тип фона<select data-key="backgroundType">
+                  <option value="none">Отсутствует</option>
+                  <option value="solid">Однотонный</option>
+                  <option value="gradient">Градиент</option>
+                  <option value="glass">Матовое стекло</option>
+                  <option value="fade">Затухание к краям</option>
+                </select></label>
               <div id="backgroundSettings" hidden>
                 <div data-background="solid">
                   <div>Цвет фона<input aria-label="Цвет фона" type="color" data-key="backgroundColor"></div>
@@ -168,6 +208,7 @@
                 <label>Ширина виджета, px<input type="number" step="1" data-key="width"></label>
                 <label>Высота виджета, px<input type="number" step="1" data-key="height"></label>
               </div>
+              <p>Текст и иконка масштабируются вместе с виджетом от базового размера 500 × 90 px.</p>
               <p id="obsResolution"></p>
             </div>
           </details>
@@ -247,10 +288,84 @@
             <button data-download="fonts">Загрузить шрифт</button>
           </div>
           <div class="resource-group">
-            <h3>Иконки и видео</h3>
+            <h3>Иконки</h3>
             <div id="iconList"></div>
             <button data-download="icons">Загрузить медиафайл</button>
           </div>
+        </section>
+        <section id="music" hidden>
+          <h2>Музыка</h2>
+          <p id="musicStatus" role="status"></p>
+          <p id="musicTrack"></p>
+          <p id="musicUpdated"></p>
+          <details class="advanced">
+            <summary>Общие</summary>
+            <div>
+              <label>Интервал синхронизации с OBS, с
+                <input data-key="musicSyncSeconds" type="number">
+              </label>
+              <label>Задержка скрытия на паузе, с
+                <input data-key="musicPauseSeconds" type="number">
+              </label>
+              <div role="group" aria-labelledby="musicSourcesLabel">
+                <div id="musicSourcesLabel">Другие источники:</div>
+                <label class="check"><input type="checkbox" data-key="musicBrowser"> Браузер</label>
+              </div>
+            </div>
+          </details>
+          <details class="advanced" open>
+            <summary>Текст</summary>
+            <div>
+              <label class="check"><input type="checkbox" data-key="separateMusicFont"> Отдельный шрифт плашки</label>
+              <label>Шрифт плашки<select data-key="musicFont"></select></label>
+              <div class="pair">
+                <label>Размер текста, px<input type="number" data-key="musicTextSize"></label>
+                <label>Выравнивание<select data-key="musicTextAlign"><option value="left">Слева</option><option value="center">По центру</option><option value="right">Справа</option></select></label>
+                <div>Цвет текста<input aria-label="Цвет текста плашки" type="color" data-key="musicTextColor"></div>
+                <label>Жирность текста<input type="number" data-key="musicTextWeight"></label>
+                <label>Межбуквенный интервал, px<input type="number" data-key="musicLetterSpacing"></label>
+                <label>Длинные строки<select data-key="musicAutoFit"><option value="true">Сначала уменьшать шрифт</option><option value="false">Бегущая строка</option></select></label>
+              </div>
+            </div>
+          </details>
+          <details class="advanced">
+            <summary>Фон</summary>
+            <div>
+              <div id="musicBackgroundStyle" class="pair">
+                <label>Тип фона<select data-key="musicBackgroundType"><option value="none">Отсутствует</option><option value="solid">Однотонный</option><option value="gradient">Градиент</option><option value="glass">Матовое стекло</option><option value="fade">Затухание к краям</option></select></label>
+                <label id="musicBackgroundOpacityField">Непрозрачность фона, %<input type="number" data-key="musicBackgroundOpacity"></label>
+                <div data-music-background="solid">Цвет фона<input aria-label="Цвет фона плашки" type="color" data-key="musicBackgroundColor"></div>
+                <div data-music-background="gradient" hidden>Начало градиента<input aria-label="Начало градиента плашки" type="color" data-key="musicGradientStartColor"></div>
+                <div data-music-background="gradient" hidden>Конец градиента<input aria-label="Конец градиента плашки" type="color" data-key="musicGradientEndColor"></div>
+                <label data-music-background="gradient" hidden>Угол градиента, °<input type="number" data-key="musicGradientAngle"></label>
+                <div data-music-background="glass" hidden>Оттенок стекла<input aria-label="Оттенок стекла плашки" type="color" data-key="musicGlassColor"></div>
+                <label data-music-background="glass" hidden>Яркость блика, %<input type="number" data-key="musicGlassShine"></label>
+                <label data-music-background="glass" hidden>Яркость обводки, %<input type="number" data-key="musicGlassBorder"></label>
+                <div data-music-background="fade" hidden>Цвет фона<input aria-label="Цвет затухающего фона плашки" type="color" data-key="musicFadeColor"></div>
+                <label data-music-background="fade" hidden>Затухание<select data-key="musicFadeDirection"><option value="both">С обеих сторон</option><option value="left">Слева</option><option value="right">Справа</option></select></label>
+                <label data-music-background="fade" hidden>Ширина затухания, %<input type="number" data-key="musicFadeWidth"></label>
+                <label>Скругление, px<input type="number" data-key="musicCornerRadius"></label>
+                <label>Отступ по бокам, px<input type="number" data-key="musicPaddingX"></label>
+                <label>Отступ сверху и снизу, px<input type="number" data-key="musicPaddingY"></label>
+              </div>
+            </div>
+          </details>
+          <details class="advanced">
+            <summary>Анимация</summary>
+            <div>
+              <div class="pair">
+                <label>Анимация<select data-key="musicAnimation"><option value="slide">Слайд</option><option value="fade">Затухание</option><option value="zoom">Увеличение</option><option value="none">Без анимации</option></select></label>
+                <label>Направление<select data-key="musicDirection"><option value="horizontal">Горизонтально</option><option value="vertical">Вертикально</option></select></label>
+                <label>Длительность одной фазы, мс<input type="number" data-key="musicMotionDurationMs"></label>
+                <label class="check"><input type="checkbox" data-key="musicAnimateFirst">Анимировать первое появление</label>
+                <label>Движение в покое<select data-key="musicIdleMotion"><option value="none">Нет</option><option value="float">Покачивание</option><option value="wave">Волна по буквам</option></select></label>
+                <label>Сезонный эффект<select data-key="musicSeasonProfile"><option value="none">Без эффекта</option><option value="winter">Снег</option><option value="spring">Лепестки</option><option value="summer">Светлячки</option><option value="autumn">Листья</option></select></label>
+                <label>Скорость движения, %<input type="number" data-key="musicIdleMotionSpeed"></label>
+                <label>Интенсивность движения, %<input type="number" data-key="musicIdleMotionIntensity"></label>
+              </div>
+            </div>
+          </details>
+          <button type="button" id="copyMusicStyle">Скопировать глобальные настройки</button>
         </section>
         <section id="preferences" hidden>
           <h2>Настройки</h2>
@@ -286,6 +401,13 @@
         </div>
         <p id="warning" role="status"></p>
       </aside>
+      <aside class="panel" id="musicPane" hidden>
+        <h2>Предпросмотр плашки</h2>
+        <div class="canvas">
+          <div class="music-viewport music-preview-frame"><div id="musicPreview" class="music-caption"><span>Исполнитель — Название трека</span></div></div>
+        </div>
+        <button type="button" id="previewMusicTransition">Проверить переход</button>
+      </aside>
       <aside class="panel" id="barPane" hidden>
         <div class="row spread"><h2>Предпросмотр полоски</h2><span class="size" id="barSize"></span></div>
         <div id="barStage"><iframe id="barFrame" title="Предпросмотр донат-полоски" sandbox="allow-same-origin"></iframe></div>
@@ -319,13 +441,13 @@
   <dialog id="download" aria-labelledby="downloadTitle">
     <form id="downloadForm">
       <h2 id="downloadTitle"></h2>
-      <label id="downloadNameRow">Название иконки<input id="downloadName" maxlength="80" placeholder="По умолчанию — имя файла"></label>
       <label><span id="downloadLabel"></span><input id="downloadUrl" type="url" required autofocus autocomplete="off"></label>
       <div id="localIcon" hidden>
+        <input id="localIconFile" type="file" accept=".png,.svg,.webp,.gif,.webm,image/png,image/svg+xml,image/webp,image/gif,video/webm" hidden>
         <button id="chooseLocalIcon" type="button">Выбрать файл</button>
-        <input id="localIconFile" type="file" accept=".png,.webp,.svg,.gif,.webm" hidden>
         <span id="localIconName" aria-live="polite">или перетащите файл сюда</span>
       </div>
+      <label id="downloadNameRow">Название иконки<input id="downloadName" maxlength="80" placeholder="По умолчанию — имя файла"></label>
       <p id="downloadStatus" role="status"></p>
       <div class="row"><button id="cancelDownload" type="button">Отмена</button><button class="primary" type="submit">Загрузить</button></div>
     </form>
