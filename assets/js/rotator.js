@@ -54,6 +54,261 @@ function prepareFont(name, file, refresh = false) {
   });
 }
 
+
+function paintPanelBackground(root, config) {
+  let fill = config.backgroundColor;
+  let edge = "none";
+  if (config.backgroundType === "gradient") {
+    fill = `linear-gradient(${config.gradientAngle}deg, ${config.gradientStartColor}, ${config.gradientEndColor})`;
+  } else if (config.backgroundType === "glass") {
+    const shine = config.glassShine / 100;
+    const border = config.glassBorder / 100;
+    fill = `linear-gradient(126deg, rgba(255,255,255,${shine}), transparent 32%, transparent 58%, rgba(220,242,255,${shine * 0.6})),
+      linear-gradient(175deg, ${config.glassColor}c0, ${config.glassColor})`;
+    edge = `inset 0 1px 0 rgba(255,255,255,${border}), inset 0 0 0 1px rgba(255,255,255,${border * 0.7}),
+      inset 0 -8px 26px rgba(220,242,255,${shine * 0.35})`;
+  } else if (config.backgroundType === "fade") {
+    const { fadeColor: color, fadeWidth: width, fadeDirection } = config;
+    const left = fadeDirection === "right" ? color : `${color}00, ${color} ${width}%`;
+    const right = fadeDirection === "left" ? color : `${color} ${100 - width}%, ${color}00`;
+    fill = `linear-gradient(to right, ${left}, ${right})`;
+  }
+  const { style } = root;
+  style.setProperty("--panel-fill", fill);
+  style.setProperty("--panel-edge", edge);
+  style.setProperty("--panel-opacity", config.backgroundEnabled ? config.backgroundOpacity / 100 : 0);
+}
+
+function paintSeason(root, layer, season) {
+  root.dataset.season = season;
+  if (!layer?.replaceChildren) return;
+  layer.replaceChildren();
+  if (!RotatorConfig.seasonProfiles[season]) return;
+  const count = season === "summer" ? 9 : 14;
+  for (let i = 0; i < count; i++) {
+    const particle = document.createElement("i");
+    particle.className = "season-particle";
+    particle.style.left = ((i * 47 + 7) % 100) + "%";
+    particle.style.animationDelay = "-" + ((i * 1.37) % 8).toFixed(2) + "s";
+    particle.style.animationDuration = (7 + (i % 6) * 1.4) + "s";
+    const drift = (i % 2 ? 1 : -1) * (12 + (i % 5) * 9);
+    const spin = (i % 2 ? 1 : -1) * (260 + (i % 4) * 90);
+    particle.style.setProperty("--drift", drift + "px");
+    particle.style.setProperty("--reverse-drift", -drift + "px");
+    particle.style.setProperty("--spin", spin + "deg");
+    particle.style.setProperty("--half-spin", spin / 2 + "deg");
+    layer.append(particle);
+  }
+}
+
+function setIdleMotion(style, speed, strength) {
+  const motionRate = speed / 100;
+  const intensity = strength / 100;
+  const setMotionLength = (name, value) => style.setProperty(name, value + "px");
+  style.setProperty("--idle-icon-duration", (4.8 / motionRate) + "s");
+  style.setProperty("--idle-title-duration", (5.2 / motionRate) + "s");
+  style.setProperty("--idle-subtitle-duration", (4.4 / motionRate) + "s");
+  style.setProperty("--idle-subtitle-delay", (-2.2 / motionRate) + "s");
+  style.setProperty("--idle-wave-duration", (2.6 / motionRate) + "s");
+  style.setProperty("--idle-wave-delay-step", (0.16 / motionRate) + "s");
+  style.setProperty("--idle-wave-delay-offset", (1.5 / motionRate) + "s");
+  setMotionLength("--idle-icon-shift-negative", -3 * intensity);
+  setMotionLength("--idle-icon-shift-positive", 3 * intensity);
+  style.setProperty("--idle-icon-tilt-negative", (-3 * intensity) + "deg");
+  style.setProperty("--idle-icon-tilt-positive", (3 * intensity) + "deg");
+  setMotionLength("--idle-line-x-negative", -2 * intensity);
+  setMotionLength("--idle-line-x-positive", 2 * intensity);
+  setMotionLength("--idle-line-y-negative", -0.75 * intensity);
+  setMotionLength("--idle-line-y-positive", 0.75 * intensity);
+  style.setProperty("--idle-letter-shift-negative", (-0.025 * intensity).toFixed(4) + "em");
+}
+
+// Splits the track into letters only when needed, so polling does not restart the wave.
+function paintMusicWave(caption) {
+  const frame = caption.parentElement;
+  const line = caption.firstElementChild;
+  const text = line.textContent;
+  const wave = frame.dataset?.idleMotion === "wave";
+  const rate = Number(frame.dataset?.idleRate) || 1;
+  const key = wave ? rate + "|" + text : "";
+  if (!line.dataset || (line.dataset.wave || "") === key) return;
+  line.dataset.wave = key;
+  if (!wave) {
+    line.textContent = text;
+    return;
+  }
+  line.replaceChildren(...Array.from(new Intl.Segmenter().segment(text), ({ segment }, index) => {
+    const span = document.createElement("span");
+    span.className = "letter-motion";
+    span.textContent = segment;
+    span.style.animationDelay = (index * 0.16 - 1.5) / rate + "s";
+    return span;
+  }));
+}
+
+function paintMusicEffects(frame, config) {
+  frame.dataset.idleMotion = config.musicIdleMotion;
+  frame.dataset.idleRate = config.musicIdleMotionSpeed / 100;
+  setIdleMotion(frame.style, config.musicIdleMotionSpeed, config.musicIdleMotionIntensity);
+  let layer = frame.querySelector?.(".season-effects");
+  if (!layer && frame.prepend) {
+    layer = document.createElement("div");
+    layer.className = "season-effects";
+    layer.setAttribute("aria-hidden", "true");
+    frame.prepend(layer);
+  }
+  if (layer && frame.dataset.season !== config.musicSeasonProfile) paintSeason(frame, layer, config.musicSeasonProfile);
+}
+
+function paintMusicCaption(caption, config) {
+  const frame = caption.parentElement;
+  frame.style.justifyContent = config.musicTextAlign;
+  const { musicPaddingX: paddingX, musicPaddingY: paddingY } = config;
+  frame.style.paddingInline = `min(${paddingX}px, 45%)`;
+  frame.style.paddingBlock = `min(${paddingY}px, var(--music-padding-limit, ${paddingY}px))`;
+  frame.style.borderRadius = config.musicCornerRadius + "px";
+  paintPanelBackground(frame, {
+    backgroundType: config.musicBackgroundType,
+    backgroundEnabled: config.musicBackgroundType !== "none",
+    backgroundColor: config.musicBackgroundColor,
+    backgroundOpacity: config.musicBackgroundOpacity,
+    gradientStartColor: config.musicGradientStartColor,
+    gradientEndColor: config.musicGradientEndColor,
+    gradientAngle: config.musicGradientAngle,
+    glassColor: config.musicGlassColor,
+    glassShine: config.musicGlassShine,
+    glassBorder: config.musicGlassBorder,
+    fadeColor: config.musicFadeColor,
+    fadeDirection: config.musicFadeDirection,
+    fadeWidth: config.musicFadeWidth,
+  });
+  Object.assign(caption.style, RotatorConfig.musicTextStyle(config));
+  caption.dataset.musicSize = config.musicTextSize;
+  caption.dataset.musicAutoFit = config.musicAutoFit;
+  paintMusicEffects(frame, config);
+  paintMusicWave(caption);
+  fitMusicCaption(caption);
+}
+
+function fitMusicCaption(caption) {
+  const size = Number(caption.dataset.musicSize);
+  if (!size) return;
+  const line = caption.firstElementChild;
+  caption.style.fontSize = size + "px";
+  const height = caption.parentElement?.clientHeight;
+  if (height) caption.parentElement.style.setProperty("--season-fall", height + 24 + "px");
+  if (!caption.clientWidth) return;
+
+  if (caption.dataset.musicAutoFit === "true" && line.offsetWidth > caption.clientWidth) {
+    let low = 10;
+    let high = Math.floor(size);
+    while (low < high) {
+      const candidate = Math.ceil((low + high) / 2);
+      caption.style.fontSize = candidate + "px";
+      if (line.offsetWidth <= caption.clientWidth) low = candidate;
+      else high = candidate - 1;
+    }
+    caption.style.fontSize = low + "px";
+  }
+  if (line.offsetWidth > caption.clientWidth) {
+    line.dataset.scroll = line.textContent;
+    line.style.setProperty("--scroll-duration", (line.offsetWidth + 48) / 45 + "s");
+  } else {
+    delete line.dataset.scroll;
+  }
+}
+
+function animateContent(content, config, entering, done) {
+  const { animation, direction, motionDurationMs } = config;
+  const axis = direction === "vertical" ? "Y" : "X";
+  const transforms = {
+    slide: "translate" + axis + "(" + (entering ? 36 : -36) + "px)",
+    zoom: entering ? "scale(1.05)" : "scale(.94)",
+    fade: "none"
+  };
+  const frames = [{ opacity: 0, transform: transforms[animation] }, { opacity: 1, transform: "none" }];
+  const effect = content.animate(entering ? frames : frames.reverse(), { duration: motionDurationMs, easing: "ease" });
+  effect.onfinish = done;
+  return effect;
+}
+
+class MusicTransition {
+  constructor(caption) {
+    this.caption = caption;
+    this.line = caption.firstElementChild;
+    this.target = this.line.textContent;
+    this.effect = null;
+  }
+
+  show(text, config, { replay = false, animateHide = false } = {}) {
+    if (!replay && text === this.target && !this.effect) return;
+    this.motion = {
+      animation: config.musicAnimation,
+      direction: config.musicDirection,
+      motionDurationMs: config.musicMotionDurationMs,
+    };
+    if ((!text && !animateHide) || this.motion.animation === "none") {
+      this.target = text;
+      this.effect?.cancel();
+      this.effect = null;
+      this.leaving = false;
+      this.hiding = false;
+      this.display();
+      return;
+    }
+    if (!replay && text === this.target) return;
+    this.target = text;
+    if (this.hiding) {
+      this.effect.cancel();
+      this.effect = null;
+      this.hiding = false;
+      if (text === this.line.textContent) return;
+    }
+    if (!text) {
+      this.effect?.cancel();
+      this.leaving = false;
+      this.hiding = true;
+      this.effect = animateContent(this.caption.parentElement, this.motion, false, event => {
+        if (event.target !== this.effect) return;
+        this.hiding = false;
+        this.effect = null;
+        this.display();
+      });
+      return;
+    }
+    // Keep only the newest track while the previous title is leaving.
+    if (this.leaving) return;
+    this.effect?.cancel();
+    if (!this.line.textContent) {
+      this.display();
+      if (config.musicAnimateFirst) this.enter();
+      return;
+    }
+    this.leaving = true;
+    this.effect = animateContent(this.caption, this.motion, false, event => {
+      if (event.target !== this.effect) return;
+      this.leaving = false;
+      this.display();
+      this.enter();
+    });
+  }
+
+  display() {
+    delete this.line.dataset.scroll;
+    this.line.textContent = this.target;
+    delete this.line.dataset.wave;
+    this.caption.parentElement.classList.toggle("music-empty", !this.target);
+    paintMusicWave(this.caption);
+    fitMusicCaption(this.caption);
+  }
+
+  enter() {
+    this.effect = animateContent(this.caption, this.motion, true, event => {
+      if (event.target === this.effect) this.effect = null;
+    });
+  }
+}
+
 class Rotator {
   constructor(root, onChange = () => {}) {
     this.root = root;
@@ -89,6 +344,7 @@ class Rotator {
       this.configure(this.config, this.includeDisabled);
       this.queue = queue;
       this.index = index;
+      this.root.dataset.idleMotion = this.currentIdleMotion ?? this.config.idleMotion;
       this.fit();
     });
   }
@@ -146,25 +402,7 @@ class Rotator {
     this.innerWidth = config.width - 2 * padX;
     this.contentScale = Math.max(0.5, Math.min(4, config.width / 500, config.height / 90));
     this.root.dataset.idleMotion = config.idleMotion;
-    const motionRate = config.idleMotionSpeed / 100;
-    const intensity = config.idleMotionIntensity / 100;
-    const setMotionLength = (name, value) => this.root.style.setProperty(name, value + "px");
-    this.root.style.setProperty("--idle-icon-duration", (4.8 / motionRate) + "s");
-    this.root.style.setProperty("--idle-title-duration", (5.2 / motionRate) + "s");
-    this.root.style.setProperty("--idle-subtitle-duration", (4.4 / motionRate) + "s");
-    this.root.style.setProperty("--idle-subtitle-delay", (-2.2 / motionRate) + "s");
-    this.root.style.setProperty("--idle-wave-duration", (2.6 / motionRate) + "s");
-    this.root.style.setProperty("--idle-wave-delay-step", (0.16 / motionRate) + "s");
-    this.root.style.setProperty("--idle-wave-delay-offset", (1.5 / motionRate) + "s");
-    setMotionLength("--idle-icon-shift-negative", -3 * intensity);
-    setMotionLength("--idle-icon-shift-positive", 3 * intensity);
-    this.root.style.setProperty("--idle-icon-tilt-negative", (-3 * intensity) + "deg");
-    this.root.style.setProperty("--idle-icon-tilt-positive", (3 * intensity) + "deg");
-    setMotionLength("--idle-line-x-negative", -2 * intensity);
-    setMotionLength("--idle-line-x-positive", 2 * intensity);
-    setMotionLength("--idle-line-y-negative", -0.75 * intensity);
-    setMotionLength("--idle-line-y-positive", 0.75 * intensity);
-    this.root.style.setProperty("--idle-letter-shift-negative", (-0.025 * intensity).toFixed(4) + "em");
+    setIdleMotion(this.root.style, config.idleMotionSpeed, config.idleMotionIntensity);
     this.root.style.borderRadius = config.cornerRadius + "px";
     this.root.style.setProperty("--season-fall", (config.height + 24) + "px");
     this.eyebrow.style.color = this.palette?.accentColor || config.accentColor;
@@ -182,25 +420,7 @@ class Rotator {
   setSeason(season) {
     if (season === this.activeSeason) return;
     this.activeSeason = season;
-    this.root.dataset.season = season;
-    if (!this.seasonLayer?.replaceChildren) return;
-    this.seasonLayer.replaceChildren();
-    if (!RotatorConfig.seasonProfiles[season]) return;
-    const count = season === "summer" ? 9 : 14;
-    for (let i = 0; i < count; i++) {
-      const particle = document.createElement("i");
-      particle.className = "season-particle";
-      particle.style.left = ((i * 47 + 7) % 100) + "%";
-      particle.style.animationDelay = "-" + ((i * 1.37) % 8).toFixed(2) + "s";
-      particle.style.animationDuration = (7 + (i % 6) * 1.4) + "s";
-      const drift = (i % 2 ? 1 : -1) * (12 + (i % 5) * 9);
-      const spin = (i % 2 ? 1 : -1) * (260 + (i % 4) * 90);
-      particle.style.setProperty("--drift", drift + "px");
-      particle.style.setProperty("--reverse-drift", -drift + "px");
-      particle.style.setProperty("--spin", spin + "deg");
-      particle.style.setProperty("--half-spin", spin / 2 + "deg");
-      this.seasonLayer.append(particle);
-    }
+    paintSeason(this.root, this.seasonLayer, season);
   }
 
   show(item) {
@@ -225,9 +445,10 @@ class Rotator {
     const mode = item?.iconMode || this.config.iconMode;
     let tint = "";
     if (mode === "title") tint = this.palette?.textColor || this.config.textColor;
-    if (mode === "custom") tint = this.palette?.iconColor || item?.iconMode && item.iconColor || this.config.iconColor;
+    if (mode === "custom") tint = item?.iconMode && item.iconColor || this.palette?.iconColor || this.config.iconColor;
+    if (isVideo) tint = ""; // video keeps its own colors
     this.iconFrame.style.backgroundColor = tint;
-    this.iconFrame.style.maskImage = src && tint && !isVideo ? 'url("' + src + '")' : "";
+    this.iconFrame.style.maskImage = src && tint ? 'url("' + src + '")' : "";
     const iconHeight = Math.min(56 * this.contentScale, this.innerHeight - 6);
     this.iconFrame.style.height = iconHeight + "px";
     this.icon.style.opacity = tint ? "0" : "";

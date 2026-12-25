@@ -3,6 +3,18 @@
 const RotatorConfig = (() => {
   const defaults = {
     version: 1, pollSeconds: 60, intervalSeconds: 6, randomOrder: false,
+    musicSyncSeconds: 1, musicPauseSeconds: 10, musicBrowser: false,
+    musicAnimation: "slide", musicDirection: "horizontal", musicMotionDurationMs: 520, musicAnimateFirst: true,
+    separateMusicFont: false, musicFont: "",
+    musicTextSize: 24, musicTextAlign: "left", musicTextColor: "#ffffff",
+    musicTextWeight: 400, musicLetterSpacing: 0, musicAutoFit: false,
+    musicBackgroundColor: "#111018", musicBackgroundOpacity: 0, musicCornerRadius: 0,
+    musicBackgroundType: "solid", musicGradientStartColor: "#222051",
+    musicGradientEndColor: "#a63c86", musicGradientAngle: 108,
+    musicGlassColor: "#243653", musicGlassShine: 35, musicGlassBorder: 50,
+    musicFadeColor: "#0b1229", musicFadeDirection: "both", musicFadeWidth: 18,
+    musicPaddingX: 8, musicPaddingY: 3,
+    musicSeasonProfile: "none", musicIdleMotion: "none", musicIdleMotionSpeed: 100, musicIdleMotionIntensity: 100,
     width: 500, height: 90, subtitleUnderline: true, fontRevision: 0, seasonProfile: "none", seasonBackgroundCustom: false,
     idleMotion: "none", idleMotionSpeed: 100, idleMotionIntensity: 100,
     animation: "slide", direction: "horizontal", motionDurationMs: 520, animateFirst: true,
@@ -26,12 +38,18 @@ const RotatorConfig = (() => {
   };
   const limits = {
     pollSeconds: [1, 604800], intervalSeconds: [1, 3600], motionDurationMs: [100, 3000],
+    musicSyncSeconds: [1, 60], musicPauseSeconds: [0, 60], musicMotionDurationMs: [100, 3000],
+    musicTextSize: [10, 120], musicTextWeight: [100, 900], musicLetterSpacing: [-3, 15],
+    musicBackgroundOpacity: [0, 100], musicCornerRadius: [0, 1080], musicGradientAngle: [0, 360],
+    musicGlassShine: [0, 100], musicGlassBorder: [0, 100], musicFadeWidth: [0, 50],
+    musicPaddingX: [0, 1900], musicPaddingY: [0, 1068],
     idleMotionSpeed: [50, 200], idleMotionIntensity: [0, 300],
+    musicIdleMotionSpeed: [50, 200], musicIdleMotionIntensity: [0, 300],
     width: [100, 3840], height: [52, 2160], fontRevision: [0, Number.MAX_SAFE_INTEGER],
     backgroundOpacity: [0, 100], titleSize: [10, 120], subtitleSize: [8, 72],
     titleWeight: [100, 900], subtitleWeight: [100, 900], letterSpacing: [-3, 15], iconGap: [0, 200],
     gradientAngle: [0, 360], glassShine: [0, 100], glassBorder: [0, 100], fadeWidth: [0, 50],
-    cornerRadius: [0, 500], paddingX: [0, 300], paddingY: [0, 300], lineGap: [-10, 100],
+    cornerRadius: [0, 1080], paddingX: [0, 1900], paddingY: [0, 1068], lineGap: [-10, 100],
     barWidth: [20, 1920], barHeight: [8, 1080], barRadius: [0, 500], barGlow: [0, 40]
   };
   // The background fields also describe the palette that was applied by an earlier editor build.
@@ -48,7 +66,12 @@ const RotatorConfig = (() => {
     fadeDirection: ["both", "left", "right"],
     iconMode: ["original", "title", "custom"],
     idleMotion: ["none", "float", "wave"], animation: ["slide", "fade", "zoom", "none"], direction: ["horizontal", "vertical"],
-    textAlign: ["left", "center", "right"], seasonProfile: ["none", "winter", "spring", "summer", "autumn"],
+    textAlign: ["left", "center", "right"],
+    musicBackgroundType: ["none", "solid", "gradient", "glass", "fade"],
+    musicFadeDirection: ["both", "left", "right"],
+    musicAnimation: ["slide", "fade", "zoom", "none"], musicDirection: ["horizontal", "vertical"],
+    musicTextAlign: ["left", "center", "right"], seasonProfile: ["none", "winter", "spring", "summer", "autumn"],
+    musicSeasonProfile: ["none", "winter", "spring", "summer", "autumn"], musicIdleMotion: ["none", "float", "wave"],
     barShape: ["rounded", "pill", "bar", "tree", "mug"], barFill: ["horizontal", "vertical"]
   };
   function stableHash(value) {
@@ -64,10 +87,12 @@ const RotatorConfig = (() => {
     const result = {};
     for (const [key, fallback] of Object.entries(defaults)) {
       if (key === "items") continue;
-      const value = raw[key] ?? fallback;
+      const value = key === "musicBrowser" && "musicOtherSources" in raw
+        ? raw.musicOtherSources === true && (raw.musicBrowser ?? raw.musicYouTube) === true
+        : raw[key] ?? fallback;
       if (typeof value !== typeof fallback ||
           (limits[key] && (!Number.isFinite(value) || value < limits[key][0] || value > limits[key][1])) ||
-          (["width", "height", "fontRevision", "barWidth", "barHeight", "barRadius", "barGlow"].includes(key) && !Number.isSafeInteger(value)) ||
+          (["width", "height", "fontRevision", "barWidth", "barHeight", "barRadius", "barGlow", "musicSyncSeconds", "musicPauseSeconds"].includes(key) && !Number.isSafeInteger(value)) ||
           (choices[key] && !choices[key].includes(value)) ||
           (key.endsWith("Color") && !/^#[0-9a-f]{6}$/i.test(value))) {
         throw Error("Некорректное значение поля " + key);
@@ -87,7 +112,7 @@ const RotatorConfig = (() => {
         }
       }
     }
-    for (const key of ["titleFont", "subtitleFont"]) {
+    for (const key of ["titleFont", "subtitleFont", "musicFont"]) {
       if (!/^[^/\\]+\.(ttf|woff2?|otf)$/i.test(result[key])) result[key] = "";
     }
     for (const key of ["barTrackSel", "barFillSel", "barTextSel", "barFontFamily"]) {
@@ -112,11 +137,9 @@ const RotatorConfig = (() => {
         if (!["none", "float", "wave"].includes(item.idleMotion)) throw Error("Некорректное движение надписи.");
         normalized.idleMotion = item.idleMotion;
       }
-      if (item.icon != null) {
-        if (!isIcon(item.icon)) throw Error("Проверьте имя файла иконки надписи.");
-        normalized.icon = item.icon;
-      }
-      if (item.iconMode != null) {
+      // Older configs store "" for "no icon" and "inherit"; unsafe names are dropped, not fatal.
+      if (isIcon(item.icon)) normalized.icon = item.icon;
+      if (item.iconMode != null && item.iconMode !== "") {
         if (!["original", "title", "custom"].includes(item.iconMode)) throw Error("Некорректный режим окраски иконки.");
         normalized.iconMode = item.iconMode;
       }
@@ -130,6 +153,10 @@ const RotatorConfig = (() => {
       }
       return normalized;
     });
+    if (raw.musicGlobalStyle === true) {
+      const { musicFont, separateMusicFont, ...appearance } = musicStyleFromRotator(result);
+      Object.assign(result, appearance);
+    }
     result.iconNames = raw.iconNames && typeof raw.iconNames === "object" && !Array.isArray(raw.iconNames) ? { ...raw.iconNames } : {};
     if (includeProfiles) {
       const profiles = raw.profiles ?? [];
@@ -155,7 +182,7 @@ const RotatorConfig = (() => {
   function isIcon(file) {
     return typeof file === "string" && /^[^/\\]+\.(svg|png|webp|gif|webm)$/i.test(file);
   }
-  function resourceUsage(config, kind, name) {
+  function ownUsage(config, kind, name) {
     const uses = [];
     if (kind === "fonts") {
       if (config.titleFont === name) {
@@ -163,6 +190,8 @@ const RotatorConfig = (() => {
         if (!config.separateSubtitleFont) uses.push("Подзаголовки");
       }
       if (config.subtitleFont === name) uses.push(config.separateSubtitleFont ? "Подзаголовки" : "Отдельный шрифт подзаголовка (выключен)");
+      if (config.musicFont === name) uses.push(config.separateMusicFont ? "Музыкальная плашка" : "Отдельный шрифт музыкальной плашки (выключен)");
+      if (config.titleFont === name && !config.separateMusicFont) uses.push("Музыкальная плашка");
     } else {
       config.items.forEach((item, index) => {
         if (item.icon === name) uses.push(`№${index + 1} «${item.title || "Без заголовка"}»${item.enabled ? "" : " (скрыта)"}`);
@@ -171,14 +200,61 @@ const RotatorConfig = (() => {
     return uses;
   }
 
-  function detachResource(config, kind, name) {
+  function ownDetach(config, kind, name) {
     if (kind === "fonts") {
       if (config.titleFont === name) config.titleFont = "";
       if (config.subtitleFont === name) config.subtitleFont = "";
+      if (config.musicFont === name) config.musicFont = "";
     } else {
-      for (const item of config.items) if (item.icon === name) item.icon = "";
-      delete config.iconNames[name];
+      for (const item of config.items) if (item.icon === name) delete item.icon;
+      delete config.iconNames?.[name];
     }
   }
-  return { normalize, normalizeSettings: raw => normalize(raw, false), defaults: () => normalize(defaults), limits, seasonProfiles, resourceUsage, detachResource };
+  // Presets hold their own copies of fonts and icons, so they count as users too.
+  function resourceUsage(config, kind, name) {
+    return ownUsage(config, kind, name).concat((config.profiles || []).flatMap(profile =>
+      ownUsage(profile.settings, kind, name).map(use => `Пресет «${profile.name}»: ${use}`)));
+  }
+  function detachResource(config, kind, name) {
+    ownDetach(config, kind, name);
+    for (const profile of config.profiles || []) ownDetach(profile.settings, kind, name);
+  }
+  const musicFontName = config => config.separateMusicFont ? config.musicFont : config.titleFont;
+  function musicTextStyle(config) {
+    return {
+      fontSize: config.musicTextSize + "px",
+      textAlign: config.musicTextAlign,
+      color: config.musicTextColor,
+      fontWeight: config.musicTextWeight,
+      letterSpacing: config.musicLetterSpacing + "px",
+    };
+  }
+  function musicStyleFromRotator(source) {
+    // Copy what is actually on screen: a season overrides colors and, unless customized, the background.
+    const season = seasonProfiles[source.seasonProfile];
+    let config = source;
+    if (season) {
+      const { textColor } = season;
+      config = { ...source, ...(source.seasonBackgroundCustom ? {} : season), textColor };
+    }
+    return {
+      separateMusicFont: true, musicFont: config.titleFont,
+      musicSeasonProfile: config.seasonProfile, musicIdleMotion: config.idleMotion,
+      musicIdleMotionSpeed: config.idleMotionSpeed, musicIdleMotionIntensity: config.idleMotionIntensity,
+      musicAnimation: config.animation, musicDirection: config.direction,
+      musicMotionDurationMs: config.motionDurationMs, musicAnimateFirst: config.animateFirst,
+      musicTextSize: config.titleSize, musicTextAlign: config.textAlign,
+      musicTextColor: config.textColor, musicTextWeight: config.titleWeight,
+      musicLetterSpacing: config.letterSpacing, musicAutoFit: config.autoFit,
+      musicBackgroundType: config.backgroundEnabled ? config.backgroundType : "none",
+      musicBackgroundColor: config.backgroundColor, musicBackgroundOpacity: config.backgroundOpacity,
+      musicGradientStartColor: config.gradientStartColor, musicGradientEndColor: config.gradientEndColor,
+      musicGradientAngle: config.gradientAngle, musicGlassColor: config.glassColor,
+      musicGlassShine: config.glassShine, musicGlassBorder: config.glassBorder,
+      musicFadeColor: config.fadeColor, musicFadeDirection: config.fadeDirection,
+      musicFadeWidth: config.fadeWidth, musicCornerRadius: config.cornerRadius,
+      musicPaddingX: config.paddingX, musicPaddingY: config.paddingY,
+    };
+  }
+  return { normalize, normalizeSettings: raw => normalize(raw, false), defaults: () => normalize(defaults), limits, seasonProfiles, resourceUsage, detachResource, isIcon, musicFontName, musicTextStyle, musicStyleFromRotator };
 })();

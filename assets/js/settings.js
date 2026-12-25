@@ -26,11 +26,14 @@ const preview = new Rotator($("preview"), item => {
   showWarning();
 });
 
+const musicTransition = new MusicTransition($("musicPreview"));
+
 function showWarning() {
   $("warning").textContent = $("preview").dataset.clipped === "true"
     ? `Текст выходит за границы ${draft.width} × ${draft.height}. Уменьшите шрифт или сократите надпись.` : "";
 }
 document.addEventListener("rotatorfont", showWarning);
+document.addEventListener("rotatorfont", updateMusicPreviewFont);
 document.addEventListener("rotatorfonterror", event => {
   $("warning").textContent = `Не удалось загрузить шрифт «${event.detail.name}». Проверьте файл в data/fonts.`;
 });
@@ -85,7 +88,78 @@ function updateStatus() {
   else message(project ? "Все изменения сохранены" : "Демонстрационный режим");
 }
 
-function updatePreview() {
+function updateMusicPreviewFont() {
+  const name = RotatorConfig.musicFontName(draft);
+  const select = field("musicFont");
+  if (!select) return;
+  select.disabled = !draft.separateMusicFont;
+  select.value = name;
+  const family = loadedFonts.get(name);
+  $("musicPreview").style.fontFamily = family ? family + ', "Segoe UI", sans-serif' : "";
+  fitMusicCaption($("musicPreview"));
+}
+
+function refreshMusicPreview() {
+  updateMusicPreviewFont();
+  paintMusicCaption($("musicPreview"), draft);
+}
+
+$("copyMusicStyle").onclick = () => {
+  const appearance = RotatorConfig.musicStyleFromRotator(draft);
+  Object.assign(draft, appearance);
+  for (const [key, value] of Object.entries(appearance)) {
+    const input = field(key);
+    if (!input) continue;
+    if (input.type === "checkbox") input.checked = value;
+    else input.value = value;
+  }
+  refreshAllColors();
+  updatePreview();
+};
+
+$("previewMusicTransition").onclick = () => {
+  musicTransition.show(musicTransition.target, draft, { replay: true });
+};
+window.addEventListener("resize", () => fitMusicCaption($("musicPreview")));
+
+let musicTimer;
+let musicRead = 0;
+async function refreshMusic() {
+  clearTimeout(musicTimer);
+  const read = ++musicRead;
+  if ($("music").hidden) return;
+  let state;
+  let status = "Подключите папку data, чтобы проверить трекер.";
+  if (project) {
+    try {
+      state = JSON.parse(await readFile(project.handle, "now-playing.json"));
+      if (!Number.isFinite(state?.updatedAt)) throw new Error("Missing timestamp");
+      const age = Date.now() - state.updatedAt;
+      if (age < 0 || age >= 5000) status = "Трекер не обновляет данные.";
+      else if (state.status === "Playing") status = "Идёт воспроизведение.";
+      else if (state.status === "Paused") status = "На паузе.";
+      else status = "Трекер работает. Воспроизведение остановлено.";
+    } catch (error) {
+      status = error.name === "NotFoundError"
+        ? "Трекер ещё не передал данные."
+        : "Не удалось прочитать данные трекера.";
+    }
+  }
+  if (read !== musicRead) return;
+  const age = Date.now() - state?.updatedAt;
+  const track = age >= 0 && age < 5000 && typeof state?.title === "string" && state.title.trim()
+    ? [state.artist, state.title].filter(value => typeof value === "string" && value.trim()).join(" — ")
+    : "";
+  $("musicStatus").textContent = status;
+  $("musicTrack").textContent = track;
+  musicTransition.show(track || "Исполнитель — Название трека", draft);
+  $("musicUpdated").textContent = Number.isFinite(state?.updatedAt)
+    ? "Последнее обновление: " + new Date(state.updatedAt).toLocaleTimeString("ru-RU")
+    : "";
+  musicTimer = setTimeout(refreshMusic, 1000);
+}
+
+function updatePreview(index) {
   syncBackgroundControls();
   syncRangeOutputs();
   const seasonalColors = draft.seasonProfile !== "none";
@@ -96,9 +170,17 @@ function updatePreview() {
   }
   const wasPlaying = preview.playing;
   const current = preview.queue?.[preview.index];
-  const currentSelection = current ? draft.items.findIndex(item => item.id === current.id) : selected;
-  preview.start(draft, wasPlaying, currentSelection >= 0 ? currentSelection : selected, true, false);
+  const currentSelection = current ? draft.items.findIndex(item => item.id === current.id) : -1;
+  // Hidden rows are skipped while playing (as in OBS), but stay visible while editing.
+  preview.start(draft, wasPlaying, index ?? (currentSelection >= 0 ? currentSelection : selected), !wasPlaying, false);
   $("previewSize").textContent = `${draft.width} × ${draft.height} px`;
+  $("obsResolution").textContent = `Для двукратного запаса по разрешению задайте в свойствах источника «Браузер» ${draft.width * 2} × ${draft.height * 2} px. Размер макета оставьте прежним.`;
+  const hasIcon = Boolean(draft.items[selected]?.icon);
+  $("iconGap").disabled = !hasIcon;
+  $("iconGap").placeholder = "Общий · " + draft.iconGap;
+  $("itemTint").hidden = !hasIcon;
+  $("itemSwatch").hidden = $("iconMode").value !== "custom";
+  $("defaultSwatch").hidden = draft.iconMode !== "custom";
   const multiple = preview.queue.length > 1;
   for (const id of ["play", "previous", "next"]) $(id).disabled = !multiple;
   field("direction").disabled = draft.animation !== "slide";
@@ -106,6 +188,15 @@ function updatePreview() {
   const hasItemMotion = draft.items.some(item => item.idleMotion && item.idleMotion !== "none");
   field("idleMotionSpeed").disabled = field("idleMotionIntensity").disabled = draft.idleMotion === "none" && !hasItemMotion;
   field("subtitleFont").disabled = !draft.separateSubtitleFont;
+  refreshMusicPreview();
+  field("musicDirection").disabled = draft.musicAnimation !== "slide";
+  field("musicMotionDurationMs").disabled = field("musicAnimateFirst").disabled =
+    $("previewMusicTransition").disabled = draft.musicAnimation === "none";
+  field("musicIdleMotionSpeed").disabled = field("musicIdleMotionIntensity").disabled = draft.musicIdleMotion === "none";
+  $("musicBackgroundOpacityField").hidden = draft.musicBackgroundType === "none";
+  for (const group of $("musicBackgroundStyle").querySelectorAll("[data-music-background]")) {
+    group.hidden = group.dataset.musicBackground !== draft.musicBackgroundType;
+  }
   $("durationSeconds").placeholder = "Общий · " + draft.intervalSeconds;
   updateStatus();
   document.dispatchEvent(new Event("draftchanged"));
@@ -141,7 +232,12 @@ function renderPresets() {
 }
 
 function presetSettings() {
-  return RotatorConfig.normalizeSettings(structuredClone(draft));
+  try {
+    return RotatorConfig.normalizeSettings(structuredClone(draft));
+  } catch (error) {
+    $("presetStatus").textContent = error.message;
+    return null;
+  }
 }
 
 function validPresetName(name, excludeId = "") {
@@ -166,7 +262,8 @@ $("profileSelect").onchange = () => {
   const profile = draft.profiles.find(item => item.id === id);
   if (!profile) return renderPresets();
   if (dirty() && !confirm("Заменить текущие несохранённые настройки пресетом «" + profile.name + "»?")) return renderPresets();
-  loadDraft({ ...structuredClone(profile.settings), profiles: structuredClone(draft.profiles) }, id);
+  // Icon labels belong to the files, not to a preset.
+  loadDraft({ ...structuredClone(profile.settings), iconNames: { ...profile.settings.iconNames, ...draft.iconNames }, profiles: structuredClone(draft.profiles) }, id);
   updatePreview();
   message("Пресет «" + profile.name + "» загружен. Для применения в OBS нажмите «Сохранить».");
 };
@@ -176,7 +273,9 @@ $("presetSave").onclick = () => {
   const problem = validPresetName(name);
   if (problem) return $("presetStatus").textContent = problem;
   const id = crypto.randomUUID ? crypto.randomUUID() : "preset-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
-  draft.profiles.push({ id, name, settings: presetSettings() });
+  const settings = presetSettings();
+  if (!settings) return;
+  draft.profiles.push({ id, name, settings });
   selectedPresetId = id;
   renderPresets();
   $("presetStatus").textContent = "Пресет сохранён в черновике. Нажмите «Сохранить», чтобы записать его в data/config.json.";
@@ -189,8 +288,10 @@ $("presetUpdate").onclick = () => {
   const name = $("presetName").value.trim();
   const problem = validPresetName(name, profile.id);
   if (problem) return $("presetStatus").textContent = problem;
+  const settings = presetSettings();
+  if (!settings) return;
   profile.name = name;
-  profile.settings = presetSettings();
+  profile.settings = settings;
   renderPresets();
   $("presetStatus").textContent = "Пресет обновлён в черновике. Нажмите «Сохранить», чтобы записать его в data/config.json.";
   updateStatus();
@@ -219,6 +320,17 @@ function renderList() {
     const name = item.title || "Без заголовка";
     const select = action(name, name, () => selectItem(index));
     select.className = item.enabled ? "select" : "select off";
+    const visibility = action("", item.enabled ? "Скрыть надпись" : "Показать надпись", () => {
+      item.enabled = !item.enabled;
+      if (index === selected) $("enabled").checked = item.enabled;
+      renderList();
+      $("list").children[index].querySelector(".visibility").focus({ preventScroll: true });
+      updatePreview(selected);
+    });
+    visibility.className = "visibility";
+    visibility.innerHTML = item.enabled
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M9 5q7-2 13 7l-3 4M5 8l-3 4q6 10 15 6M10 10a3 3 0 0 0 4 4"/></svg>';
     const up = action("↑", "Переместить вверх", () => move(index, -1));
     const down = action("↓", "Переместить вниз", () => move(index, 1));
     up.disabled = index === 0;
@@ -234,7 +346,7 @@ function renderList() {
       draft.items.splice(index + 1, 0, copy);
       selectItem(index + 1);
     });
-    row.append(select, up, down, duplicate, remove);
+    row.append(select, visibility, up, down, duplicate, remove);
     $("list").append(row);
   });
 }
@@ -254,7 +366,7 @@ function selectItem(index) {
   $("durationSeconds").value = item?.durationSeconds ?? "";
   $("itemIdleMotion").value = item?.idleMotion ?? "";
   $("enabled").checked = item?.enabled ?? false;
-  $("iconGap").value = item?.iconGap ?? draft.iconGap;
+  $("iconGap").value = item?.iconGap ?? "";
   $("iconMode").value = item?.iconMode ?? "";
   $("iconColor").value = item?.iconColor ?? draft.iconColor;
   refreshAllColors();
@@ -290,16 +402,19 @@ function renderIcons() {
 }
 
 function renderFonts() {
-  for (const key of ["titleFont", "subtitleFont"]) {
+  for (const key of ["titleFont", "subtitleFont", "musicFont"]) {
     const select = field(key);
     select.replaceChildren(new Option("Системный · Segoe UI", ""));
     for (const name of resources) if (!removals.has("fonts/" + name)) select.add(new Option(name, name));
-    if (draft[key] && !resources.includes(draft[key])) select.add(new Option("Файл отсутствует · " + draft[key], draft[key]));
+    for (const name of new Set(key === "musicFont" ? [draft.musicFont, draft.titleFont] : [draft[key]])) {
+      if (name && !resources.includes(name)) select.add(new Option("Файл отсутствует · " + name, name));
+    }
     select.value = draft[key];
   }
 }
 
 function loadDraft(config, presetId = "") {
+  const restoreFiles = removals.size > 0;
   removals.clear();
   draft = structuredClone(config);
   if (!Array.isArray(draft.profiles)) draft.profiles = [];
@@ -313,6 +428,7 @@ function loadDraft(config, presetId = "") {
   refreshAllColors();
   renderPresets();
   selectItem(0);
+  if (restoreFiles && project) scanResources().catch(error => message("Не удалось обновить ресурсы: " + error.message, true));
 }
 
 function openTab(id) {
@@ -321,8 +437,17 @@ function openTab(id) {
     button.setAttribute("aria-pressed", active);
     $(button.dataset.tab).hidden = !active;
   }
-  $("rotatorPane").hidden = id === "bar";
+  const showRotator = id !== "bar" && id !== "music";
+  const returning = $("rotatorPane").hidden && showRotator;
+  $("rotatorPane").hidden = !showRotator;
   $("barPane").hidden = id !== "bar";
+  $("musicPane").hidden = id !== "music";
+  if (id === "music") fitMusicCaption($("musicPreview"));
+  refreshMusic();
+  if (returning) {
+    preview.fit();
+    showWarning();
+  }
 }
 
 for (const tab of document.querySelectorAll("[data-tab]")) tab.onclick = () => openTab(tab.dataset.tab);
@@ -330,14 +455,14 @@ for (const input of controls) {
   const key = input.dataset.key;
   if (input.type === "number") {
     [input.min, input.max] = RotatorConfig.limits[key];
-    input.step = /^(width|height|bar(Width|Height|Radius|Glow))$/.test(key) ? "1" : "any";
+    input.step = /^(width|height|music(Sync|Pause)Seconds|bar(Width|Height|Radius|Glow))$/.test(key) ? "1" : "any";
     input.required = true;
   }
   const commitControl = () => {
     const previousSeason = key === "seasonProfile" ? draft.seasonProfile : "none";
     if (input.type === "number" || input.type === "range") draft[key] = input.valueAsNumber;
     else if (input.type === "checkbox") draft[key] = input.checked;
-    else if (key === "autoFit") draft[key] = input.value === "true";
+    else if (key === "autoFit" || key === "musicAutoFit") draft[key] = input.value === "true";
     else draft[key] = input.value;
     if (key === "seasonProfile" && previousSeason !== "none") {
       const oldPreset = RotatorConfig.seasonProfiles[previousSeason];
@@ -408,7 +533,7 @@ for (const key of ["title", "subtitle", "enabled", "durationSeconds"]) {
     else if (key === "durationSeconds") item.durationSeconds = input.value === "" ? null : input.valueAsNumber;
     else item[key] = input.value;
     renderList();
-    updatePreview();
+    updatePreview(selected);
   };
 }
 
@@ -417,7 +542,7 @@ $("itemIdleMotion").onchange = () => {
   if (!item) return;
   if ($("itemIdleMotion").value) item.idleMotion = $("itemIdleMotion").value;
   else delete item.idleMotion;
-  updatePreview();
+  updatePreview(selected);
 };
 
 for (const [id, key] of [["icon", "icon"], ["iconGap", "iconGap"], ["iconMode", "iconMode"], ["iconColor", "iconColor"]]) {
@@ -431,6 +556,8 @@ for (const [id, key] of [["icon", "icon"], ["iconGap", "iconGap"], ["iconMode", 
     } else if (key === "iconMode") {
       if (input.value) item.iconMode = input.value;
       else delete item.iconMode;
+    } else if (key === "iconGap" && input.value === "" && input.validity.valid) {
+      delete item.iconGap;
     } else if (input.validity.valid && (key !== "iconGap" || (input.valueAsNumber >= 0 && input.valueAsNumber <= 200))) {
       item[key] = key === "iconGap" ? input.valueAsNumber : input.value;
     } else {
@@ -438,7 +565,7 @@ for (const [id, key] of [["icon", "icon"], ["iconGap", "iconGap"], ["iconMode", 
       message(key === "iconGap" ? "Отступ должен быть от 0 до 200 px." : "Проверьте значение цвета иконки.", true);
       return;
     }
-    updatePreview();
+    updatePreview(selected);
   });
 }
 
@@ -450,13 +577,13 @@ $("add").onclick = () => {
 };
 $("undo").onclick = () => loadDraft(saved);
 $("reset").onclick = () => {
-  if (confirm("Заменить черновик стандартными настройками?")) loadDraft(RotatorConfig.defaults());
+  if (confirm("Заменить черновик стандартными настройками? Личные пресеты останутся.")) loadDraft({ ...RotatorConfig.defaults(), profiles: draft.profiles });
 };
 $("play").onclick = () => {
   if (preview.playing) {
     preview.stop();
     preview.show(preview.queue[preview.index]);
-  } else preview.start(draft, true, draft.items.findIndex(item => item.id === preview.queue[preview.index]?.id), true);
+  } else preview.start(draft, true, draft.items.findIndex(item => item.id === preview.queue[preview.index]?.id));
 };
 for (const [id, delta] of [["previous", -1], ["next", 1]]) {
   $(id).onclick = () => {
@@ -603,6 +730,7 @@ async function connect(handle) {
     $("reconnect").hidden = true;
     loadDraft(keep ? draft : saved);
     if (recovery) openTab("preferences");
+    else if (!$("music").hidden) refreshMusic();
     await rememberedFolder(handle).catch(() => {});
     await Promise.all([scanResources(), showHistory()]);
   } finally { lockEditor(false); }

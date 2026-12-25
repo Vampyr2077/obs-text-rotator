@@ -16,7 +16,7 @@ class FakeElement {
     this.style = { setProperty(name, value) { this[name] = value; } };
     this.dataset = {};
     this.children = [];
-    this.classList = { add() {}, remove() {} };
+    this.classList = { add() {}, remove() {}, toggle() {} };
     this.hidden = false;
     this.paused = true;
     this.clientWidth = 500;
@@ -27,6 +27,7 @@ class FakeElement {
   }
 
   get firstChild() { return this.children[0]; }
+  get firstElementChild() { return this.children[0]; }
   set firstChild(value) { this.children[0] = value; }
   replaceChildren(...children) { this.children = children; }
   dispatchEvent() {}
@@ -144,11 +145,12 @@ function createHarness({ supportsSegmenter = true } = {}) {
     clearTimeout(id) { timers.delete(id); }
   });
   vm.runInContext(configSource + "\nglobalThis.TestConfig = RotatorConfig;", context);
-  vm.runInContext(rotatorSource + "\nglobalThis.TestRotator = Rotator;", context);
+  vm.runInContext(rotatorSource + "\nglobalThis.TestRotator = Rotator; globalThis.TestMusicTransition = MusicTransition;", context);
   vm.runInContext(storageSource + "\nglobalThis.TestProjectFolder = ProjectFolder;", context);
   return {
     Config: context.TestConfig,
     Rotator: context.TestRotator,
+    MusicTransition: context.TestMusicTransition,
     ProjectFolder: context.TestProjectFolder,
     root: new FakeElement(),
     nextTimer() {
@@ -397,4 +399,347 @@ test("rapid saves keep unique backups and retain the latest five", async () => {
     return JSON.parse(await (await file.getFile()).text()).items[0].title;
   }));
   assert.deepEqual(previousTitles, ["Version 6", "Version 5", "Version 4", "Version 3", "Version 2"], names.join(", "));
+});
+
+
+test("music settings normalize and keep independent style defaults", () => {
+  const { Config } = createHarness();
+  const cfg = Config.normalize({
+    ...Config.defaults(),
+    items: [{ title: "Track" }],
+    musicSyncSeconds: 3,
+    musicPauseSeconds: 0,
+    musicBrowser: true,
+    musicAnimation: "fade",
+    musicBackgroundType: "gradient",
+    musicTextColor: "#abcdef",
+  });
+  assert.equal(cfg.musicSyncSeconds, 3);
+  assert.equal(cfg.musicPauseSeconds, 0);
+  assert.equal(cfg.musicBrowser, true);
+  assert.equal(cfg.musicAnimation, "fade");
+  assert.equal(cfg.musicBackgroundType, "gradient");
+  assert.equal(cfg.musicTextColor, "#abcdef");
+  assert.equal(Config.musicFontName(cfg), cfg.titleFont);
+  assert.equal(Config.musicTextStyle(cfg).fontSize, cfg.musicTextSize + "px");
+  assert.throws(() => Config.normalize({ ...cfg, musicSyncSeconds: 0 }), /musicSyncSeconds/);
+  assert.throws(() => Config.normalize({ ...cfg, musicBackgroundType: "invalid" }), /musicBackgroundType/);
+});
+
+test("music appearance can inherit the current rotator style without changing rotator settings", () => {
+  const { Config } = createHarness();
+  const cfg = Config.normalize({
+    ...Config.defaults(),
+    items: [{ title: "Track" }],
+    titleFont: "Example.ttf",
+    animation: "zoom",
+    titleSize: 42,
+    textColor: "#123456",
+    backgroundEnabled: true,
+    backgroundType: "glass",
+  });
+  const music = Config.musicStyleFromRotator(cfg);
+  assert.equal(music.musicFont, "Example.ttf");
+  assert.equal(music.musicAnimation, "zoom");
+  assert.equal(music.musicTextSize, 42);
+  assert.equal(music.musicTextColor, "#123456");
+  assert.equal(music.musicBackgroundType, "glass");
+  assert.equal(cfg.animation, "zoom");
+  assert.equal(cfg.titleSize, 42);
+});
+
+test("legacy music settings are migrated into config.json on connection", async () => {
+  const { Config, ProjectFolder } = createHarness();
+  const directory = new FakeDirectory("data");
+  directory.entries.set(".rotator", new FakeFileHandle(".rotator", "obs-text-rotator-v1"));
+  const raw = Config.defaults();
+  raw.musicSyncSeconds = null;
+  raw.musicPauseSeconds = null;
+  directory.entries.set("config.json", new FakeFileHandle("config.json", JSON.stringify(raw)));
+  directory.entries.set("music-settings.json", new FakeFileHandle("music-settings.json", JSON.stringify({
+    syncSeconds: 4, pauseSeconds: 7
+  })));
+  const project = new ProjectFolder(directory);
+  const loaded = await project.connect();
+  assert.equal(loaded.musicSyncSeconds, 4);
+  assert.equal(loaded.musicPauseSeconds, 7);
+});
+
+
+test("music transition displays and clears the current track when animation is disabled", () => {
+  const h = createHarness();
+  const caption = new FakeElement();
+  caption.children = [new FakeElement()];
+  caption.parentElement = new FakeElement();
+  const transition = new h.MusicTransition(caption);
+  const cfg = h.Config.defaults();
+  cfg.musicAnimation = "none";
+  transition.show("Artist — Track", cfg);
+  assert.equal(caption.firstElementChild.textContent, "Artist — Track");
+  assert.equal(caption.parentElement.classList.toggle instanceof Function, true);
+  transition.show("", cfg);
+  assert.equal(caption.firstElementChild.textContent, "");
+});
+
+test("music copies both phases of rotator transitions and keeps the latest track", () => {
+  const h = createHarness();
+  const player = new h.Rotator(h.root);
+  const caption = new FakeElement();
+  caption.children = [new FakeElement()];
+  caption.parentElement = { classList: { toggle() {} } };
+  const music = new h.MusicTransition(caption);
+  const record = (frames, options) => ({
+    frames: JSON.stringify(frames), options: JSON.stringify(options),
+    cancel() {}, finish() { this.onfinish({ target: this }); }
+  });
+  player.content.animate = caption.animate = caption.parentElement.animate = record;
+  for (const [animation, direction] of [["slide", "horizontal"], ["slide", "vertical"], ["fade", "horizontal"], ["zoom", "horizontal"]]) {
+    const cfg = config(h.Config, [], { animation, direction, motionDurationMs: 370 });
+    Object.assign(cfg, h.Config.musicStyleFromRotator(cfg));
+    player.config = cfg;
+    music.show("", cfg);
+    music.show("First", cfg);
+    assert.equal(music.effect, null);
+    music.show("Second", cfg);
+    const exit = music.effect;
+    player.animate(false, () => {});
+    assert.equal(exit.frames, player.effect.frames);
+    assert.equal(exit.options, player.effect.options);
+    music.show("Third", cfg);
+    assert.equal(music.effect, exit);
+    assert.equal(caption.firstElementChild.textContent, "First");
+    exit.finish();
+    assert.equal(caption.firstElementChild.textContent, "Third");
+    player.animate(true, () => {});
+    assert.equal(music.effect.frames, player.effect.frames);
+    assert.equal(music.effect.options, player.effect.options);
+    const entry = music.effect;
+    music.show("Third", cfg);
+    assert.equal(music.effect, entry);
+    music.show("", cfg);
+    entry.finish();
+    assert.equal(caption.firstElementChild.textContent, "");
+    music.show("Paused", cfg);
+    music.show("", cfg, { animateHide: true });
+    const hide = music.effect;
+    assert.equal(hide.frames, exit.frames);
+    assert.equal(caption.firstElementChild.textContent, "Paused");
+    music.show("", cfg, { animateHide: true });
+    assert.equal(music.effect, hide);
+    music.show("Paused", cfg);
+    hide.finish();
+    assert.equal(caption.firstElementChild.textContent, "Paused");
+    music.show("", cfg, { animateHide: true });
+    music.effect.finish();
+    assert.equal(caption.firstElementChild.textContent, "");
+  }
+  const noMotion = h.Config.defaults();
+  noMotion.musicAnimation = "none";
+  music.show("First", noMotion);
+  music.show("Second", noMotion);
+  assert.equal(caption.firstElementChild.textContent, "Second");
+  assert.equal(music.effect, null);
+});
+
+test("music scrolls overflowing text and stops scrolling when the caption fits", () => {
+  const h = createHarness();
+  const caption = new FakeElement();
+  caption.parentElement = { classList: { toggle() {} } };
+  const line = new FakeElement();
+  caption.children = [line];
+  line.dataset = {};
+  caption.dataset = {};
+  caption.dataset.musicSize = "24";
+  caption.dataset.musicAutoFit = "false";
+  caption.clientWidth = 100;
+  line.offsetWidth = 200;
+  const music = new h.MusicTransition(caption);
+  const cfg = h.Config.defaults();
+  cfg.musicAnimation = "none";
+  music.show("Long track", cfg);
+  assert.equal(line.dataset.scroll, "Long track");
+  music.show("Long track", cfg);
+  assert.equal(line.dataset.scroll, "Long track");
+  line.offsetWidth = 100;
+  music.show("Fits", cfg);
+  assert.equal(line.dataset.scroll, undefined);
+});
+
+test("rounded backgrounds and padding preserve legacy spacing and limit icon height", () => {
+  const h = createHarness();
+  const player = new h.Rotator(h.root);
+  const items = [{ title: "Test", icon: "logo.svg" }];
+  player.start(h.Config.normalize({ items }), false);
+  assert.equal(h.root.style.padding, "6px 12px");
+  assert.equal(h.root.style.borderRadius, "8px");
+  player.start(config(h.Config, items, { cornerRadius: 16, paddingX: 18, paddingY: 20 }), false);
+  assert.equal(h.root.style.padding, "20px 18px");
+  assert.equal(h.root.style.borderRadius, "16px");
+  assert.equal(player.icon.style.height, "44px");
+  assert.throws(() => h.Config.normalize({ items, paddingX: -1 }));
+});
+
+test("legacy empty icon fields and GIF/WebM attachments survive JSON round trips", () => {
+  const { Config } = createHarness();
+  const cfg = Config.normalize({
+    items: [{ title: "A", icon: "", iconMode: "", iconGap: null, iconColor: null },
+      { title: "B", icon: "logo.GIF" }, { title: "C", icon: "video.webm" },
+      { title: "D", icon: "../other.webm" }],
+    iconNames: { "logo.GIF": "Logo", "video.webm": "Video" }, barShape: "mug"
+  });
+  assert.equal(cfg.items[0].iconMode, undefined);
+  assert.equal(cfg.items[0].iconGap, undefined);
+  assert.equal(cfg.items[0].iconColor, undefined);
+  assert.equal(cfg.items[1].icon, "logo.GIF");
+  assert.equal(cfg.items[2].icon, "video.webm");
+  assert.equal(cfg.items[3].icon, undefined);
+  assert.equal(cfg.iconNames["video.webm"], "Video");
+  assert.equal(cfg.barShape, "mug");
+  assert.equal(JSON.stringify(Config.normalize(JSON.parse(JSON.stringify(cfg)))), JSON.stringify(cfg));
+});
+
+test("WebM keeps its own colors, respects padding and releases playback on a GIF row", () => {
+  const h = createHarness();
+  const player = new h.Rotator(h.root);
+  const cfg = config(h.Config, [{ title: "A", icon: "clip.webm" }, { title: "B", icon: "logo.gif" }],
+    { iconMode: "custom", paddingY: 24 });
+  player.start(cfg, false);
+  player.iconVideo.onloadeddata();
+  assert.equal(player.iconVideo.paused, false);
+  assert.equal(player.iconVideo.style.height, "36px");
+  assert.equal(player.iconFrame.style.maskImage, "");
+  player.step(1);
+  assert.equal(player.iconVideo.paused, true);
+  assert.match(player.icon.src, /logo\.gif/);
+  assert.equal(player.iconFrame.style.backgroundColor, cfg.iconColor);
+});
+
+test("icons use local filenames and allow a zero gap override", () => {
+  const { Config } = createHarness();
+  const cfg = Config.normalize({ items: [
+    { title: "A", icon: "../other.svg" }, { title: "B", icon: "logo.svg", iconGap: 0 }
+  ] });
+  assert.equal(cfg.iconGap, 12);
+  assert.equal(cfg.items[0].icon, undefined);
+  assert.equal(cfg.items[0].iconGap, undefined);
+  assert.equal(cfg.items[1].icon, "logo.svg");
+  assert.equal(cfg.items[1].iconGap, 0);
+  assert.throws(() => Config.normalize({ items: [{ title: "C", iconGap: -1 }] }));
+});
+
+test("icon labels survive export and tint overrides follow the selected message", () => {
+  const h = createHarness();
+  const player = new h.Rotator(h.root);
+  const icon = "social.svg";
+  const cfg = config(h.Config, [
+    { title: "A", icon, iconColor: "#111111" },
+    { title: "B", icon, iconMode: "title" },
+    { title: "C", icon, iconMode: "custom", iconColor: "#abcdef" },
+    { title: "D", icon, iconMode: "original" }
+  ], { iconMode: "custom", iconColor: "#123456", iconNames: { [icon]: "Social" } });
+  const restored = h.Config.normalize(JSON.parse(JSON.stringify(cfg)));
+  assert.equal(restored.iconNames[icon], "Social");
+  for (const [index, color] of ["#123456", cfg.textColor, "#abcdef", ""].entries()) {
+    player.start(restored, false, index);
+    assert.equal(player.iconFrame.style.backgroundColor, color);
+    assert.equal(player.icon.style.opacity, color ? "0" : "");
+  }
+});
+
+test("preview and widget both skip disabled rows even when selected", () => {
+  const h = createHarness();
+  const cfg = config(h.Config, [
+    { id: "off", title: "Disabled", enabled: false },
+    { id: "on", title: "Enabled", enabled: true }
+  ]);
+  const preview = new h.Rotator(h.root);
+  preview.start(cfg, false, 0);
+  assert.equal(preview.title.textContent, "Enabled");
+  assert.equal(preview.queue.length, 1);
+
+  const widget = new h.Rotator(new FakeElement());
+  widget.start(cfg, true, 0);
+  assert.equal(widget.title.textContent, "Enabled");
+  assert.equal(widget.queue.length, 1);
+});
+
+test("resource usage covers hidden rows and inherited fonts, detaching keeps unrelated choices", () => {
+  const { Config } = createHarness();
+  const cfg = Config.normalize({
+    items: [{ title: "Hidden", icon: "logo.svg", enabled: false }, { title: "Other", icon: "other.png" }],
+    titleFont: "A.ttf", subtitleFont: "B.ttf", musicFont: "C.ttf", iconNames: { "logo.svg": "Logo" }
+  });
+  assert.match(Config.resourceUsage(cfg, "icons", "logo.svg")[0], /Hidden.*скрыта/);
+  assert.equal(Config.musicFontName(cfg), "A.ttf");
+  assert.equal(Config.resourceUsage(cfg, "fonts", "A.ttf").length, 3);
+  assert.equal(Config.resourceUsage(cfg, "fonts", "B.ttf").length, 1);
+  cfg.separateMusicFont = true;
+  assert.equal(Config.musicFontName(cfg), "C.ttf");
+  assert.equal(Config.resourceUsage(cfg, "fonts", "A.ttf").length, 2);
+  Config.detachResource(cfg, "fonts", "C.ttf");
+  assert.equal(Config.musicFontName(cfg), "");
+  Config.detachResource(cfg, "icons", "logo.svg");
+  Config.detachResource(cfg, "fonts", "A.ttf");
+  assert.equal(cfg.items[0].icon, undefined);
+  assert.equal(cfg.iconNames["logo.svg"], undefined);
+  assert.equal(cfg.items[1].icon, "other.png");
+  assert.equal(cfg.titleFont, "");
+  assert.equal(cfg.subtitleFont, "B.ttf");
+});
+
+test("deletion requires an up-to-date config and an unchanged, unreferenced file", async () => {
+  const h = createHarness();
+  const dir = new FakeDirectory("data");
+  dir.entries.set(".rotator", new FakeFileHandle(".rotator", "obs-text-rotator-v1"));
+  const project = new h.ProjectFolder(dir);
+  const cfg = await project.connect();
+  const file = { name: "test.svg", size: 12, lastModified: 1 };
+  const removals = [{ kind: "icons", file: { ...file } }];
+  const handle = await project.icons.getFileHandle(file.name, { create: true });
+  handle.getFile = async () => file;
+  cfg.items[0].icon = file.name;
+  assert.ok(await project.save(cfg, removals));
+  assert.ok(project.icons.entries.has(file.name));
+  cfg.items[0].icon = "";
+  file.lastModified++;
+  assert.match(await project.save(cfg, removals), /изменился/);
+  assert.ok(project.icons.entries.has(file.name));
+  file.lastModified--;
+  const json = await dir.getFileHandle("config.json");
+  json.value += " ";
+  await assert.rejects(project.save(cfg, removals), /другом окне/);
+  assert.ok(project.icons.entries.has(file.name));
+  json.value = project.original;
+  await project.save(cfg, removals);
+  assert.ok(!project.icons.entries.has(file.name));
+});
+
+test("presets count as resource users and are detached too", () => {
+  const { Config } = createHarness();
+  const base = Config.defaults();
+  const settings = { ...Config.normalizeSettings(base), titleFont: "A.ttf", items: [{ title: "P", icon: "p.png" }] };
+  const cfg = Config.normalize({ ...base, profiles: [{ id: "p1", name: "Game", settings }] });
+  assert.ok(Config.resourceUsage(cfg, "icons", "p.png")[0].includes("Game"));
+  Config.detachResource(cfg, "icons", "p.png");
+  Config.detachResource(cfg, "fonts", "A.ttf");
+  assert.equal(Config.resourceUsage(cfg, "icons", "p.png").length, 0);
+  assert.equal(Config.normalize(cfg).profiles[0].settings.titleFont, "");
+});
+
+test("copying the style to the music caption follows the active season", () => {
+  const { Config } = createHarness();
+  const cfg = Config.normalize({ ...Config.defaults(), seasonProfile: "winter" });
+  const style = Config.musicStyleFromRotator(cfg);
+  assert.equal(style.musicTextColor, Config.seasonProfiles.winter.textColor);
+  assert.equal(style.musicBackgroundColor, Config.seasonProfiles.winter.backgroundColor);
+});
+
+test("copying the style carries the season effect and idle motion to the music caption", () => {
+  const { Config } = createHarness();
+  const cfg = Config.normalize({ ...Config.defaults(), seasonProfile: "autumn", idleMotion: "wave", idleMotionSpeed: 150, idleMotionIntensity: 200 });
+  const music = Config.normalize({ ...cfg, ...Config.musicStyleFromRotator(cfg) });
+  assert.equal(music.musicSeasonProfile, "autumn");
+  assert.equal(music.musicIdleMotion, "wave");
+  assert.equal(music.musicIdleMotionSpeed, 150);
+  assert.equal(music.musicIdleMotionIntensity, 200);
 });
