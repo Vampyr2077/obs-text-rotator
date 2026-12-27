@@ -118,8 +118,6 @@ function add(tags, login, text) {
 
   const identity = document.createElement("div");
   identity.className = "identity";
-  identity.append(makeAvatar(login, tags["display-name"] || login));
-
   const header = document.createElement("div");
   header.className = "name";
   const display = document.createElement("span");
@@ -131,7 +129,10 @@ function add(tags, login, text) {
 
   const message = document.createElement("div");
   message.className = "text";
-  message.append(...body(text, tags.emotes));
+  const content = document.createElement("span");
+  content.className = "content";
+  content.append(...withExtraEmotes(body(text, tags.emotes)));
+  message.append(content);
   el.append(identity, message, makeRoleMark(primaryRole));
   if (flags.broadcaster) el.append(svg("wing l", "0 0 30 26", WING), svg("wing r", "0 0 30 26", WING));
   chat.append(el);
@@ -147,6 +148,7 @@ function handle(line) {
     const i = t.indexOf("=");
     return [t.slice(0, i), t.slice(i + 1).replace(/\\s/g, " ")];
   }));
+  if (tags["room-id"]) loadEmotes(tags["room-id"]);
   const remove = test => [...chat.children].filter(test).forEach(el => el.remove());
   if (command === "PRIVMSG") add(tags, prefix.split("!")[0], text);
   else if (command === "CLEARMSG") remove(el => el.dataset.id === tags["target-msg-id"]);
@@ -179,18 +181,38 @@ function connect() {
 
 // Параметры адреса (?channel=, ?max=, ?fade=, ?size=) важнее сохранённых настроек.
 function apply(config) {
-  const keys = { channel: "chatChannel", max: "chatMax", fade: "chatFade", size: "chatSize",
-    bg: "chatBackgroundColor", accent: "chatAccentColor", color: "chatTextColor" };
+  const keys = { theme: "chatTheme", channel: "chatChannel", max: "chatMax", fade: "chatFade", size: "chatSize",
+    font: "chatFont", radius: "chatRadius", opacity: "chatOpacity", season: "chatSeason", bg: "chatBackgroundColor", accent: "chatAccentColor", color: "chatTextColor" };
   const merged = { ...config };
   for (const [name, key] of Object.entries(keys)) {
     if (params.has(name)) merged[key] = typeof config[key] === "number" ? Number(params.get(name)) : params.get(name);
   }
   try { settings = RotatorConfig.normalize(merged); } catch { return; }
+  const theme = "assets/themes/" + settings.chatTheme + ".css";
+  const link = document.getElementById("theme");
+  if (link.getAttribute("href") !== theme) link.setAttribute("href", theme);
+  // Свой CSS идёт после темы и поэтому перекрывает её.
+  document.getElementById("custom").textContent = settings.chatCss;
   const style = document.documentElement.style;
   style.setProperty("--size", settings.chatSize + "px");
-  style.setProperty("--navy", settings.chatBackgroundColor);
-  style.setProperty("--gold", settings.chatAccentColor);
-  style.setProperty("--ivory", settings.chatTextColor);
+  // Пока значение стандартное, у темы остаётся своя палитра.
+  const defaults = RotatorConfig.defaults();
+  const vars = { "--bg": ["chatBackgroundColor", ""], "--accent": ["chatAccentColor", ""], "--ivory": ["chatTextColor", ""],
+    "--radius": ["chatRadius", "px"], "--opacity": ["chatOpacity", "%"] };
+  for (const [name, [key, unit]] of Object.entries(vars)) {
+    if (settings[key] === defaults[key]) style.removeProperty(name);
+    else style.setProperty(name, settings[key] + unit);
+  }
+  const font = settings.chatFont;
+  document.getElementById("font").textContent = font
+    ? '@font-face{font-family:ChatFont;src:url("data/fonts/' + encodeURIComponent(font) + '")}' : "";
+  if (font) style.setProperty("--chat-font", "ChatFont");
+  else style.removeProperty("--chat-font");
+  const season = document.getElementById("season");
+  if (season.dataset.season !== settings.chatSeason) {
+    season.style.setProperty("--season-fall", innerHeight + 24 + "px");
+    paintSeason(season, season.firstElementChild, settings.chatSeason);
+  }
   while (chat.children.length > settings.chatMax) chat.firstChild.remove();
   if (!demo && settings.chatChannel !== channel) {
     channel = settings.chatChannel;
@@ -209,6 +231,9 @@ async function refresh() {
   setTimeout(refresh, 3000);
 }
 
+if (demo) window.addEventListener("message", event => {
+  if (event.source === parent && typeof event.data?.chatCss === "string") apply({ ...settings, chatCss: event.data.chatCss });
+});
 apply(settings);
 if (demo) {
   add({ "display-name": "Vampyr", badges: "broadcaster/1,subscriber/12" }, "vampyr", "Дело открыто. Добро пожаловать!");

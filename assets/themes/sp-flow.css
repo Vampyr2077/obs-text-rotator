@@ -1,0 +1,15 @@
+@import url("https://fonts.googleapis.com/css2?family=Cormorant+SC:wght@700&family=Alegreya+Sans:wght@500&display=swap");
+:root{--size:20px;--ivory:#f4efe2}
+html,body{margin:0;height:100%;overflow:hidden;background:transparent}
+.identity>.avatar,.wing{display:none}
+#chat{position:absolute;inset:auto 12px 14px;display:flex;flex-direction:column;gap:12px;color:var(--ivory);font:500 var(--size)/1.4 "Alegreya Sans",sans-serif}
+.msg{position:relative;animation:in .45s ease-out;transition:opacity .55s;overflow-wrap:anywhere}.msg.out{opacity:0}
+.text img{height:1.4em;vertical-align:middle}
+@keyframes in{from{opacity:0;transform:translateY(14px)}}
+.broadcaster{--role:#e8627d}.moderator{--role:#6fd3bd}.vip{--role:#b79bff}.subscriber{--role:#8fb4ff}.viewer{--role:#e8d9ae}
+.role-mark{display:none}
+.msg{margin-left:8px;padding:14px 14px 10px 18px;background:linear-gradient(90deg,rgba(13,21,42,.92),rgba(13,21,42,.6) 65%,rgba(13,21,42,0))}
+.msg::before{content:"";position:absolute;left:0;top:-6px;width:min(260px,85%);height:14px;background:url("flow-0.svg") left/100% 100% no-repeat}
+.msg::after{content:"";position:absolute;left:-9px;top:calc(50% - 9px);width:18px;height:18px;background:var(--role);clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%)}
+.name{font:700 1.05em "Cormorant SC",serif;color:#f0dca6}
+.text{white-space:pre-wrap;text-shadow:0 1px 2px #000}

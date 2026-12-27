@@ -371,6 +371,14 @@
         <section id="chat" hidden>
           <h2>Чат Twitch</h2>
           <p>В OBS добавьте источник «Браузер» с локальным файлом chat.html. Изменения применяются после сохранения.</p>
+          <label>Тема<select data-key="chatTheme"><option value="simple">Простой</option><option value="neon">Неоновый терминал</option><option value="sp-frame">Silver Palace: досье</option><option value="sp-flow">Silver Palace: сильвериум</option><option value="goth">Готика с кружевом</option></select></label>
+          <button type="button" id="copyChatStyle">Скопировать глобальные настройки</button>
+          <label>Шрифт<select data-key="chatFont"><option value="">Шрифт темы</option></select></label>
+          <div class="pair">
+            <label>Скругление, px<input type="number" data-key="chatRadius"></label>
+            <label>Плотность фона, %<input type="number" data-key="chatOpacity"></label>
+          </div>
+          <label>Сезонный эффект<select data-key="chatSeason"><option value="none">Без эффекта</option><option value="winter">Снег</option><option value="spring">Лепестки</option><option value="summer">Светлячки</option><option value="autumn">Листья</option></select></label>
           <label>Канал Twitch: ник или ссылка<input data-key="chatChannel" maxlength="100"></label>
           <div class="pair">
             <label>Сообщений на экране<input type="number" data-key="chatMax"></label>
@@ -380,6 +388,9 @@
           <label>Фон сообщения<input type="color" data-key="chatBackgroundColor"></label>
           <label>Рамка и таблички<input type="color" data-key="chatAccentColor"></label>
           <label>Текст<input type="color" data-key="chatTextColor"></label>
+          <p>Цвета действуют в темах «Простой» и «Готика», шрифт, скругление и плотность фона — в «Простой».</p>
+          <label>Свой CSS поверх темы<textarea data-key="chatCss" rows="10" maxlength="20000" spellcheck="false" style="width:100%;font-family:monospace"></textarea></label>
+          <p>Как писать: CHAT-CSS.md в папке проекта. Этот файл можно отдать нейросети вместе с описанием желаемого вида.</p>
         </section>
         <section id="preferences" hidden>
           <h2>Настройки</h2>

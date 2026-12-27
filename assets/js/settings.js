@@ -104,6 +104,19 @@ function refreshMusicPreview() {
   paintMusicCaption($("musicPreview"), draft);
 }
 
+$("copyChatStyle").onclick = () => {
+  // Тот же расчёт, что у музыки: учитывает сезонную палитру.
+  const style = RotatorConfig.musicStyleFromRotator(draft);
+  Object.assign(draft, {
+    chatTheme: "simple", chatFont: draft.titleFont, chatSeason: style.musicSeasonProfile,
+    chatBackgroundColor: style.musicBackgroundColor, chatTextColor: style.musicTextColor, chatAccentColor: style.musicTextColor,
+    chatRadius: Math.min(60, draft.cornerRadius), chatOpacity: style.musicBackgroundType === "none" ? 0 : style.musicBackgroundOpacity
+  });
+  for (const input of document.querySelectorAll('[data-key^="chat"]')) input.value = draft[input.dataset.key];
+  refreshAllColors();
+  updatePreview();
+};
+
 $("copyMusicStyle").onclick = () => {
   const appearance = RotatorConfig.musicStyleFromRotator(draft);
   Object.assign(draft, appearance);
@@ -402,7 +415,7 @@ function renderIcons() {
 }
 
 function renderFonts() {
-  for (const key of ["titleFont", "subtitleFont", "musicFont"]) {
+  for (const key of ["titleFont", "subtitleFont", "musicFont", "chatFont"]) {
     const select = field(key);
     select.replaceChildren(new Option("Системный · Segoe UI", ""));
     for (const name of resources) if (!removals.has("fonts/" + name)) select.add(new Option(name, name));
@@ -434,10 +447,14 @@ function loadDraft(config, presetId = "") {
 // The preview is the real chat page with sample messages and the unsaved draft in its address.
 function updateChatPreview() {
   if ($("chatPane").hidden) return;
-  const query = new URLSearchParams({ demo: 1, max: draft.chatMax, size: draft.chatSize,
+  const query = new URLSearchParams({ demo: 1, theme: draft.chatTheme, font: draft.chatFont, radius: draft.chatRadius, opacity: draft.chatOpacity, season: draft.chatSeason, max: draft.chatMax, size: draft.chatSize,
     bg: draft.chatBackgroundColor, accent: draft.chatAccentColor, color: draft.chatTextColor });
   const source = "chat.html?" + query;
-  if ($("chatPreview").getAttribute("src") !== source) $("chatPreview").setAttribute("src", source);
+  const frame = $("chatPreview");
+  const post = () => frame.contentWindow.postMessage({ chatCss: draft.chatCss }, "*");
+  frame.onload = post;
+  if (frame.getAttribute("src") !== source) frame.setAttribute("src", source);
+  else post();
 }
 document.addEventListener("draftchanged", updateChatPreview);
 
