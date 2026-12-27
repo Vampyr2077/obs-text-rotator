@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Text Rotator · Редактор OBS</title>
+  <title>AiiT Stream Kit · Редактор OBS</title>
   <link rel="stylesheet" href="assets/css/widget.css">
   <link rel="stylesheet" href="assets/css/settings.css">
   <link rel="stylesheet" href="assets/css/now-playing.css">
@@ -18,7 +18,7 @@
 <body>
 <div class="editor-scroll">
   <header><div class="shell row">
-    <div class="brand"><svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#9469ff"/><path d="M8 12V9h20v3M18 10v15m-4 0h8" stroke="white" fill="none" stroke-width="2.6" stroke-linecap="round"/></svg>Text Rotator</div>
+    <div class="brand"><svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#9469ff"/><path d="M8 12V9h20v3M18 10v15m-4 0h8" stroke="white" fill="none" stroke-width="2.6" stroke-linecap="round"/></svg>AiiT Stream Kit</div>
     <button id="connection"><i></i><span>Подключить папку</span></button>
   </div></header>
   <main class="shell editor">
@@ -28,27 +28,20 @@
       <div class="row"><input id="path" readonly aria-label="Путь к папке данных"><button id="copyPath">Копировать</button><button id="choose" class="primary">Выбрать папку</button><button id="reconnect" hidden>Разрешить доступ</button></div>
       <p id="setupMessage" role="status"></p>
     </section>
-    <nav aria-label="Разделы редактора">
+    <nav aria-label="Виджеты">
+      <button id="rotatorTab" aria-pressed="true">Ротатор</button>
+      <button data-tab="music">Музыка</button>
+      <button data-tab="chat">Чат</button>
+      <button data-tab="bar">Донат (бета)</button>
+      <button data-tab="resources" class="shared">Ресурсы</button>
+      <button data-tab="preferences">Настройки</button>
+    </nav>
+    <nav id="subnav" aria-label="Разделы ротатора">
       <button data-tab="messages" aria-pressed="true">Надписи</button>
       <button data-tab="rotation">Переходы</button>
       <button data-tab="appearance">Оформление</button>
       <button data-tab="fonts">Шрифты</button>
-      <button data-tab="bar">Донат-полоска</button>
-      <button data-tab="resources">Ресурсы</button>
-      <button data-tab="music">Музыка</button>
-      <button data-tab="chat">Чат</button>
-      <button data-tab="preferences">Настройки</button>
     </nav>
-    <section id="presetBar" class="panel preset-bar" aria-label="Личные пресеты">
-      <label>Профиль для игры<select id="profileSelect"><option value="">Сохранённая конфигурация</option></select></label>
-      <label>Название пресета<input id="presetName" maxlength="40" placeholder="Например, Valorant"></label>
-      <div class="row preset-actions">
-        <button id="presetSave">Сохранить как пресет</button>
-        <button id="presetUpdate" disabled>Обновить выбранный</button>
-        <button id="presetDelete" disabled>Удалить</button>
-      </div>
-      <p id="presetStatus">Пресеты сохраняют надписи и все настройки виджета. Выбор сохранённой конфигурации вернёт последние записанные настройки. Для применения изменений в OBS нажмите «Сохранить».</p>
-    </section>
     <div class="workspace">
       <div class="panel controls">
         <section id="messages">
@@ -396,6 +389,17 @@
           <h2>Настройки</h2>
           <label>Проверять изменения в OBS каждые, с<input type="number" data-key="pollSeconds"></label>
           <p>От 1 до 604 800 секунд. Новое значение применится после очередной проверки конфигурации.</p>
+          <h3>Пресеты для игр</h3>
+          <section id="presetBar" class="preset-bar" aria-label="Личные пресеты">
+      <label>Профиль для игры<select id="profileSelect"><option value="">Сохранённая конфигурация</option></select></label>
+      <label>Название пресета<input id="presetName" maxlength="40" placeholder="Например, Valorant"></label>
+      <div class="row preset-actions">
+        <button id="presetSave">Сохранить как пресет</button>
+        <button id="presetUpdate" disabled>Обновить выбранный</button>
+        <button id="presetDelete" disabled>Удалить</button>
+      </div>
+      <p id="presetStatus">Пресеты сохраняют надписи и все настройки виджета. Выбор сохранённой конфигурации вернёт последние записанные настройки. Для применения изменений в OBS нажмите «Сохранить».</p>
+    </section>
           <h3>Конфигурация</h3>
           <div class="row"><button id="import">Импорт JSON</button><input id="file" type="file" accept=".json,application/json" hidden><button id="export">Экспорт JSON</button><button id="reset">Сбросить</button></div>
           <h3>Резервные копии</h3>

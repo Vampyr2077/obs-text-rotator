@@ -99,8 +99,8 @@ p:empty { display: none; }
 nav { display: flex; gap: 22px; overflow-x: auto; margin: 15px 0 23px; border-bottom: 1px solid var(--line); }
 nav button { background: none; border: 0; border-radius: 0; border-bottom: 2px solid transparent; padding: 14px 2px; color: var(--muted); }
 nav button[aria-pressed=true] { border-color: #b492ff; color: var(--accent); }
-.preset-bar { display: grid; grid-template-columns: minmax(170px,1fr) minmax(170px,1fr) auto; align-items: end; gap: 12px; margin-bottom: 16px; padding: 16px; }
-.preset-actions { justify-content: flex-end; }
+.preset-bar { display: grid; gap: 12px; margin-bottom: 20px; }
+.preset-actions { flex-wrap: wrap; }
 .preset-bar p { grid-column: 1 / -1; }
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 558px; align-items: start; gap: 22px; }
 .panel { padding: 24px; min-width: 0; border: 1px solid var(--line); border-radius: 15px; background: var(--surface); }
@@ -335,3 +335,10 @@ textarea { width: 100%; padding: 9px 13px; font: 12px/1.45 Consolas, "Segoe UI M
 #barFrame { display: block; border: 0; transform-origin: 0 0; background: transparent; }
 #barPane { display: grid; gap: 12px; }
 #barPane label { display: grid; gap: 6px; }
+
+nav .shared { margin-left: auto; }
+nav:first-of-type { margin-bottom: 0; }
+#subnav { margin-top: 0; font-size: 13px; }
+#subnav button { padding: 10px 2px; }
+#subnav[hidden] { display: none; }
+nav:first-of-type:has(+ #subnav[hidden]) { margin-bottom: 23px; }

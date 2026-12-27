@@ -458,6 +458,10 @@ function updateChatPreview() {
 }
 document.addEventListener("draftchanged", updateChatPreview);
 
+const rotatorTabs = ["messages", "rotation", "appearance", "fonts"];
+let rotatorSection = "messages";
+$("rotatorTab").onclick = () => openTab(rotatorSection);
+
 function openTab(id) {
   for (const button of document.querySelectorAll("[data-tab]")) {
     const active = button.dataset.tab === id;
@@ -471,6 +475,10 @@ function openTab(id) {
   $("musicPane").hidden = id !== "music";
   $("chatPane").hidden = id !== "chat";
   updateChatPreview();
+  const inRotator = rotatorTabs.includes(id);
+  if (inRotator) rotatorSection = id;
+  $("subnav").hidden = !inRotator;
+  $("rotatorTab").setAttribute("aria-pressed", inRotator);
   if (id === "music") fitMusicCaption($("musicPreview"));
   refreshMusic();
   if (returning) {
