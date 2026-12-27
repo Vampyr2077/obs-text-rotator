@@ -272,7 +272,8 @@ function loadDraft(config) {
   loadBarProfiles();
   renderFonts();
   for (const input of controls) {
-    const value = input.dataset.key.startsWith("bar") ? activeBar()[input.dataset.key] : draft[input.dataset.key];
+    if (input.dataset.key.startsWith("bar")) continue;
+    const value = draft[input.dataset.key];
     if (input.type === "checkbox") input.checked = value;
     else if (input.dataset.key === "backgroundType" && !draft.backgroundEnabled) input.value = "none";
     else input.value = value;
@@ -357,8 +358,10 @@ for (const input of controls) {
       draft.backgroundEnabled = input.value !== "none";
       if (draft.backgroundEnabled) draft.backgroundType = input.value;
     }
+    else if (key === "barPatternOutline" && input.value === target.barPatternColor) target[key] = "";
     else target[key] = input.value;
     if (key === "barShape" || key === "barSvg") {
+      if (key === "barSvg") updateSvgOutline(target);
       renderBarSvgOptions();
       if (activeBar().barShape === "svg") fitBarSvg();
     }

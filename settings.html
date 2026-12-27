@@ -247,6 +247,9 @@
                 <label>Файл из data/svg<select data-key="barSvg"></select></label>
                 <button type="button" id="barSvgRefresh">Обновить список SVG</button>
                 <p id="barSvgNote" role="status"></p>
+                <label class="check" id="barRevealOption">
+                  <input type="checkbox" data-key="barReveal">Плавное появление
+                </label>
               </div>
               <div class="pair">
                 <label>Ширина, px<input type="number" data-key="barWidth"></label>
@@ -259,6 +262,10 @@
                 <label>Заливка<input aria-label="Цвет заливки" type="color" data-key="barFillColor"></label>
                 <label>Конец градиента<input aria-label="Цвет конца градиента" type="color" data-key="barFillEndColor"></label>
                 <label>Текст<input aria-label="Цвет текста полоски" type="color" data-key="barTextColor"></label>
+              </div>
+              <div class="pair" id="barPatternOptions" hidden>
+                <label>Цвет узоров<input aria-label="Цвет узоров" type="color" data-key="barPatternColor"></label>
+                <label>Контур узоров<input aria-label="Цвет контура узоров" type="color" data-key="barPatternOutline"></label>
               </div>
               <button type="button" id="barFromRotator">Взять цвета и шрифт ротатора</button>
               <label>Шрифт, установленный в системе<input data-key="barFontFamily" maxlength="200" placeholder="Например, Montserrat"></label>

@@ -112,15 +112,29 @@ async function scanBarSvg() {
     });
   }
   barSvgFiles = files;
+  for (const profile of draft.barProfiles) updateSvgOutline(profile.style);
   renderBarSvgOptions();
+  updateStatus();
   if (!$("bar").hidden) refreshBar(true);
+}
+
+function updateSvgOutline(style) {
+  const name = style.barSvg.replace(/-engraved\.svg$/, "-outline.svg");
+  style.barOutlineFile = !Object.hasOwn(engravedOutlines, style.barSvg) &&
+    name !== style.barSvg && barSvgFiles.has(name) ? name : "";
 }
 
 function renderBarSvgOptions() {
   $("barSvgOptions").hidden = activeBar().barShape !== "svg";
+  $("barPatternOptions").hidden = activeBar().barShape !== "svg";
+  const hasPatterns = Object.hasOwn(engravedOutlines, activeBar().barSvg) || Boolean(activeBar().barOutlineFile);
+  $("barRevealOption").hidden = !hasPatterns;
   const select = field("barSvg");
   select.replaceChildren(new Option("Выберите файл", ""));
-  for (const name of [...barSvgFiles.keys()].sort()) select.add(new Option(name, name));
+  for (const name of [...barSvgFiles.keys()].sort()) {
+    if (name.endsWith("-outline.svg") && barSvgFiles.has(name.replace(/-outline\.svg$/, "-engraved.svg"))) continue;
+    select.add(new Option(name, name));
+  }
   if (activeBar().barSvg && !barSvgFiles.has(activeBar().barSvg)) {
     select.add(new Option("Файл отсутствует · " + activeBar().barSvg, activeBar().barSvg));
   }
@@ -218,7 +232,7 @@ function applyBarPercent() {
   try {
     const selector = fromGoal ? ".progress-fill" : barSelector(activeBar().barFillSel, ".progress-fill");
     doc.querySelectorAll(selector).forEach(element => {
-      element.style.width = percent + "%";
+      setBarProgress(element, percent);
     });
   } catch {}
 }
@@ -229,8 +243,9 @@ function refreshBar(force = false) {
   if (!force && signature === barSignature) return;
   barSignature = signature;
   const svg = barSvgFiles.get(activeBar().barSvg)?.url;
-  $("barCss").value = buildBarCss(activeBar(), barFont(), svg);
-  const css = $("barSample").value === "goal" ? goalCss(activeBar(), barFont(), svg) : $("barCss").value;
+  const outline = barSvgFiles.get(activeBar().barOutlineFile)?.url;
+  $("barCss").value = buildBarCss(activeBar(), barFont(), svg, outline);
+  const css = $("barSample").value === "goal" ? goalCss(activeBar(), barFont(), svg, outline) : $("barCss").value;
   const mug = activeBar().barShape === "mug";
   const trackWidth = activeBar().barWidth;
   const trackHeight = activeBar().barHeight;
@@ -251,7 +266,9 @@ function refreshBar(force = false) {
 }
 function syncBarControls() {
   for (const input of controls.filter(item => item.dataset.key.startsWith("bar"))) {
-    const value = activeBar()[input.dataset.key];
+    const value = input.dataset.key === "barPatternOutline"
+      ? activeBar().barPatternOutline || activeBar().barPatternColor
+      : activeBar()[input.dataset.key];
     if (input.type === "checkbox") input.checked = value;
     else input.value = value;
   }
@@ -259,6 +276,12 @@ function syncBarControls() {
 }
 document.addEventListener("draftchanged", () => {
   if ($("bar").hidden || !activeProfile()) return;
+  if (!activeBar().barPatternOutline) {
+    const input = field("barPatternOutline");
+    input.value = activeBar().barPatternColor;
+    input.nextElementSibling.style.setProperty("--swatch", input.value);
+    input.nextElementSibling.textContent = input.value;
+  }
   loadBarFont();
   refreshBar();
 });

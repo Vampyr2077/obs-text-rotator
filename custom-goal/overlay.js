@@ -57,11 +57,11 @@ function draw(config) {
     ? { url: "data/fonts/" + encodeURIComponent(config.titleFont) + "?v=" + config.fontRevision }
     : null;
   const svg = config.barShape === "svg" && config.barSvg
-    ? "data/svg/" + encodeURIComponent(config.barSvg) : null;
-  style.textContent = BAR_BASE_CSS + goalCss(config, font, svg);
+    ? "data/svg/" + encodeURIComponent(config.barSvg) + "?v=4" : null;
+  const outline = config.barOutlineFile ? "data/svg/" + encodeURIComponent(config.barOutlineFile) : null;
+  style.textContent = BAR_BASE_CSS + goalCss(config, font, svg, outline);
   overlay.innerHTML = goalMarkup(config, goal, goal.raised_amount);
-  overlay.querySelector(".progress-fill").style.width =
-    Math.min(100, goal.raised_amount / goal.goal_amount * 100) + "%";
+  setBarProgress(overlay.querySelector(".progress-fill"), goal.raised_amount / goal.goal_amount * 100);
   fit();
 }
 

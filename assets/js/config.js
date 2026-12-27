@@ -30,7 +30,8 @@ const RotatorConfig = (() => {
     titleSize: 32, subtitleSize: 16, titleWeight: 600, subtitleWeight: 400, letterSpacing: 0, lineGap: 0,
     barShape: "rounded", barFill: "horizontal", barWidth: 360, barHeight: 36, barRadius: 12, barGlow: 0,
     barTrackColor: "#2a2433", barFillColor: "#d8b982", barFillEndColor: "#b8935a", barTextColor: "#f5e8d0",
-    barFontFamily: "", barEmbedFont: false, barTextInside: false, barSvg: "",
+    barFontFamily: "", barEmbedFont: false, barTextInside: false, barSvg: "", barPatternColor: "#0f0d12",
+    barPatternOutline: "", barReveal: false, barOutlineFile: "",
     barTrackSel: ".progress-track", barFillSel: ".progress-fill", barTextSel: ".progress-text",
     items: [
       { id: "welcome", title: "Добро пожаловать на стрим", subtitle: "Приятного просмотра!", enabled: true },
@@ -88,7 +89,19 @@ const RotatorConfig = (() => {
       }
       result[key] = value;
     }
+    if (result.barPatternOutline && !/^#[0-9a-f]{6}$/i.test(result.barPatternOutline)) {
+      throw Error("Некорректный цвет контура узоров.");
+    }
+    if (raw.barPatternColor == null) {
+      const channels = result.barTrackColor.slice(1).match(/../g);
+      result.barPatternColor = "#" + channels.map(channel =>
+        Math.round(parseInt(channel, 16) * 0.35).toString(16).padStart(2, "0")
+      ).join("");
+    }
     if (!/^[^/\\]+\.svg$/i.test(result.barSvg)) result.barSvg = "";
+    result.barSvg = result.barSvg.replace(/^(bullet|vandal|revolver)-outline\.svg$/, "$1-engraved.svg");
+    const outlineFile = result.barSvg.replace(/-engraved\.svg$/, "-outline.svg");
+    if (outlineFile === result.barSvg || result.barOutlineFile !== outlineFile) result.barOutlineFile = "";
     for (const key of ["barTrackSel", "barFillSel", "barTextSel", "barFontFamily"]) {
       if (result[key].length > 200 || /[{};<>\\]/.test(result[key])) throw Error("Недопустимые символы в поле " + key);
     }

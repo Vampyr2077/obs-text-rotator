@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="350" height="740" viewBox="0 0 350 740" preserveAspectRatio="none">
+  <defs><mask id="glass" maskUnits="userSpaceOnUse" x="0" y="0" width="350" height="740"><rect width="350" height="740" fill="white"/>
+  <g fill="none" stroke="black" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-width="5" d="M17 15 C34 30 315 30 333 15 M26 13 Q175 -5 324 13"/>
+    <path stroke-width="3" d="M23 23 Q175 46 327 23 M45 672 C64 703 285 703 305 672 M44 708 C66 737 284 737 306 708"/>
+    <path stroke-width="7" d="M45 667 C78 693 272 693 305 667 M44 697 C67 723 283 723 306 697"/>
+    <path stroke-width="4" d="M75 669 C85 644 266 644 275 669 Q171 697 75 669 Z"/>
+    <path stroke-width="5" d="M25 35 C-3 249 40 359 63 522 Q74 601 62 660 M326 35 C353 249 311 359 288 522 Q277 601 289 660"/>
+    <path stroke-width="7" d="M47 36 C19 244 21 329 113 574 Q129 622 179 586 C268 523 323 392 326 236"/>
+    <path stroke-width="3" d="M57 44 C33 254 38 344 119 556 Q137 599 174 570 C275 491 304 369 314 255"/>
+    <path stroke-width="5" d="M49 406 Q80 533 110 597 Q118 610 126 606 M303 408 Q250 573 150 616"/>
+    <path stroke-width="3" d="M80 506 Q98 597 120 615 M216 563 Q266 517 285 466"/>
+    <g transform="translate(174 233) rotate(-35) translate(-174 -233)" stroke-width="4">
+      <path d="M75 199 Q96 178 126 176 L247 151 Q269 146 275 163 L273 180 Q264 186 260 195 L250 262 Q246 278 255 302 Q234 299 216 284 L108 245 Q86 238 78 220 Z"/>
+      <path d="M90 204 Q104 190 135 185 L252 161 Q260 159 264 166 L262 175 Q251 185 249 200 L239 263 Q238 277 241 282 L111 235 Q94 231 90 216 Z"/>
+      <path d="M110 196 L104 230 M118 194 L113 233 M126 192 L122 236"/>
+      <path stroke-width="2.8" d="M119 196 L252 173 M116 201 L250 188 M115 206 L247 202 M114 211 L245 216 M113 216 L243 229 M112 221 L241 242 M111 226 L239 255 M110 231 L237 269"/>
+      <path stroke-width="3" d="M142 214 Q158 193 174 214 Q158 235 142 214 Z M149 214 L158 205 L167 214 L158 223 Z"/>
+      <path stroke-width="3" d="M263 196 L256 205 L260 213 L253 221 L257 229 L250 237 L254 245 M221 280 L231 276 L234 287"/>
+    </g>
+  </g>
+  <path fill="black" d="M37 33 Q15 219 41 325 Q26 169 53 36 Z M300 38 Q331 226 291 358 Q315 192 286 38 Z M58 383 Q85 474 128 560 Q97 517 58 383 Z M291 381 Q268 493 182 569 Q252 487 291 381 Z M54 716 Q165 751 296 716 Q172 734 54 716 Z"/>
+  </mask></defs>
+  <path fill="#111" mask="url(#glass)" d="M15 14 C15 -4 335 -4 335 14
+ C354 130 354 262 331 391 C309 514 306 620 311 706
+ C313 748 37 748 39 706 C44 620 41 514 19 391
+ C-4 262 -4 130 15 14 Z"/>
+</svg>
