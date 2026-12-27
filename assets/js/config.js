@@ -29,6 +29,8 @@ const RotatorConfig = (() => {
     barShape: "rounded", barFill: "horizontal", barWidth: 360, barHeight: 36, barRadius: 12, barGlow: 0,
     barTrackColor: "#2a2433", barFillColor: "#d8b982", barFillEndColor: "#b8935a", barTextColor: "#f5e8d0",
     barFontFamily: "", barEmbedFont: false, barTextInside: false,
+    chatChannel: "", chatMax: 8, chatFade: 30, chatSize: 20,
+    chatBackgroundColor: "#1e1218", chatAccentColor: "#c2a06a", chatTextColor: "#f3e9e4",
     barTrackSel: ".progress-track", barFillSel: ".progress-fill", barTextSel: ".progress-text",
     items: [
       { id: "welcome", title: "Добро пожаловать на стрим", subtitle: "Приятного просмотра!", enabled: true },
@@ -60,6 +62,7 @@ const RotatorConfig = (() => {
     summer: { textColor: "#fff6d8", mutedColor: "#ffe5a6", accentColor: "#ffd166", iconColor: "#fff6d8", backgroundType: "solid", backgroundColor: "#261b10", backgroundEnabled: true, backgroundOpacity: 53 },
     autumn: { textColor: "#fff0d5", mutedColor: "#f3c38a", accentColor: "#e68a45", iconColor: "#fff0d5", backgroundType: "solid", backgroundColor: "#28170f", backgroundEnabled: true, backgroundOpacity: 53 }
   };
+  Object.assign(limits, { chatMax: [1, 30], chatFade: [0, 600], chatSize: [10, 60] });
   const choices = {
     barShape: ["rounded", "pill", "bar", "tree", "mug"], barFill: ["horizontal", "vertical"],
     backgroundType: ["none", "solid", "gradient", "glass", "fade"],
@@ -99,6 +102,14 @@ const RotatorConfig = (() => {
       }
       result[key] = value;
     }
+    // The first chat theme was navy; move untouched defaults to the current palette.
+    if (result.chatBackgroundColor === "#101b36" && result.chatAccentColor === "#c9a45c") {
+      for (const key of ["chatBackgroundColor", "chatAccentColor", "chatTextColor"]) result[key] = defaults[key];
+    }
+    if (result.chatBackgroundColor === "#4a1424") result.chatBackgroundColor = defaults.chatBackgroundColor;
+    // Accept a bare nick or a pasted twitch.tv link.
+    const channel = result.chatChannel.trim().replace(/^(https?:\/\/)?(www\.)?twitch\.tv\//i, "").replace(/^#|[/?].*$/g, "").toLowerCase();
+    result.chatChannel = /^[a-z0-9_]{1,25}$/.test(channel) ? channel : "";
     // Earlier configs used a separate flag to hide the otherwise selected solid background.
     if (raw.backgroundType === "solid" && raw.backgroundEnabled === false) result.backgroundType = "none";
     if (result.seasonProfile === "none") {

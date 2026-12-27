@@ -431,17 +431,29 @@ function loadDraft(config, presetId = "") {
   if (restoreFiles && project) scanResources().catch(error => message("Не удалось обновить ресурсы: " + error.message, true));
 }
 
+// The preview is the real chat page with sample messages and the unsaved draft in its address.
+function updateChatPreview() {
+  if ($("chatPane").hidden) return;
+  const query = new URLSearchParams({ demo: 1, max: draft.chatMax, size: draft.chatSize,
+    bg: draft.chatBackgroundColor, accent: draft.chatAccentColor, color: draft.chatTextColor });
+  const source = "chat.html?" + query;
+  if ($("chatPreview").getAttribute("src") !== source) $("chatPreview").setAttribute("src", source);
+}
+document.addEventListener("draftchanged", updateChatPreview);
+
 function openTab(id) {
   for (const button of document.querySelectorAll("[data-tab]")) {
     const active = button.dataset.tab === id;
     button.setAttribute("aria-pressed", active);
     $(button.dataset.tab).hidden = !active;
   }
-  const showRotator = id !== "bar" && id !== "music";
+  const showRotator = id !== "bar" && id !== "music" && id !== "chat";
   const returning = $("rotatorPane").hidden && showRotator;
   $("rotatorPane").hidden = !showRotator;
   $("barPane").hidden = id !== "bar";
   $("musicPane").hidden = id !== "music";
+  $("chatPane").hidden = id !== "chat";
+  updateChatPreview();
   if (id === "music") fitMusicCaption($("musicPreview"));
   refreshMusic();
   if (returning) {

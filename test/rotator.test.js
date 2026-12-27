@@ -743,3 +743,11 @@ test("copying the style carries the season effect and idle motion to the music c
   assert.equal(music.musicIdleMotionSpeed, 150);
   assert.equal(music.musicIdleMotionIntensity, 200);
 });
+
+test("chat settings accept a twitch link and reject junk", () => {
+  const { Config } = createHarness();
+  const read = value => Config.normalize({ ...Config.defaults(), chatChannel: value }).chatChannel;
+  assert.equal(read("https://www.twitch.tv/Vampyr_1/about"), "vampyr_1");
+  assert.equal(read("#Name"), "name");
+  assert.equal(read("bad name"), "");
+});
