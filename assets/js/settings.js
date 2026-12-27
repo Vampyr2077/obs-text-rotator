@@ -269,9 +269,10 @@ function renderFonts() {
 function loadDraft(config) {
   removals.clear();
   draft = structuredClone(config);
+  loadBarProfiles();
   renderFonts();
   for (const input of controls) {
-    const value = draft[input.dataset.key];
+    const value = input.dataset.key.startsWith("bar") ? activeBar()[input.dataset.key] : draft[input.dataset.key];
     if (input.type === "checkbox") input.checked = value;
     else if (input.dataset.key === "backgroundType" && !draft.backgroundEnabled) input.value = "none";
     else input.value = value;
@@ -328,7 +329,7 @@ function openTab(id) {
   const showRotator = id !== "bar" && id !== "music";
   const returning = $("rotatorPane").hidden && showRotator;
   $("rotatorPane").hidden = !showRotator;
-  $("barPane").hidden = id !== "bar";
+  $("barPane").hidden = id !== "bar" || !draft.barProfiles.length;
   $("musicPane").hidden = id !== "music";
   if (id === "music") fitMusicCaption($("musicPreview"));
   refreshMusic();
@@ -347,15 +348,20 @@ for (const input of controls) {
     input.required = true;
   }
   const commitControl = () => {
-    if (input.type === "number" || input.type === "range") draft[key] = input.valueAsNumber;
-    else if (input.type === "checkbox") draft[key] = input.checked;
+    const target = key.startsWith("bar") ? activeBar() : draft;
+    if (input.type === "number" || input.type === "range") target[key] = input.valueAsNumber;
+    else if (input.type === "checkbox") target[key] = input.checked;
     else if (key === "autoFit" || key === "musicAutoFit") draft[key] = input.value === "true";
     else if (key === "backgroundType") {
       // Keep the last style in JSON even when the background is turned off.
       draft.backgroundEnabled = input.value !== "none";
       if (draft.backgroundEnabled) draft.backgroundType = input.value;
     }
-    else draft[key] = input.value;
+    else target[key] = input.value;
+    if (key === "barShape" || key === "barSvg") {
+      renderBarSvgOptions();
+      if (activeBar().barShape === "svg") fitBarSvg();
+    }
     if (input.validity.valid) updatePreview();
     else {
       updateStatus();
@@ -411,6 +417,7 @@ for (const [id, delta] of [["previous", -1], ["next", 1]]) {
 }
 
 async function scanResources() {
+  await scanBarSvg();
   const fonts = [];
   const icons = [];
   for await (const entry of project.fonts.values()) {
@@ -722,7 +729,8 @@ $("scan").onclick = () => {
 };
 
 $("save").onclick = async () => {
-  const invalid = [...controls, $("durationSeconds"), $("iconGap")].find(input => !input.validity.valid);
+  const profileInputs = draft.barProfiles.length ? [$("goalProfileName")] : [];
+  const invalid = [...controls, ...profileInputs, $("durationSeconds"), $("iconGap")].find(input => !input.validity.valid);
   if (invalid) {
     openTab(invalid.closest("section").id);
     const advanced = invalid.closest("details");
@@ -747,6 +755,7 @@ $("save").onclick = async () => {
     const files = [...removals.values()];
     result = await project.save(config, files);
     saved = config;
+    if (config.barProfiles.length) Object.assign(draft, config.barProfiles[0].style);
     recovery = false;
     if (files.length) {
       removals.clear();
@@ -802,6 +811,11 @@ async function initialize() {
   $("path").value = dataURL.hostname
     ? "\\\\" + dataURL.hostname + path.replaceAll("/", "\\")
     : /^\/[a-z]:\//i.test(path) ? path.slice(1).replaceAll("/", "\\") : path;
+  if (location.origin === "http://127.0.0.1:38741") {
+    fetch("/project-path").then(response => response.text()).then(value => {
+      $("path").value = value;
+    }).catch(() => {});
+  }
   loadDraft(saved);
   if (!window.showDirectoryPicker) {
     $("choose").disabled = true;
@@ -815,4 +829,4 @@ async function initialize() {
     else $("reconnect").hidden = false;
   } catch (error) { $("setupMessage").textContent = error.message; }
 }
-initialize();
+document.addEventListener("DOMContentLoaded", initialize, { once: true });

@@ -6,6 +6,7 @@
   <title>Text Rotator · Редактор OBS</title>
   <link rel="stylesheet" href="assets/css/widget.css">
   <link rel="stylesheet" href="assets/css/settings.css">
+  <script defer src="custom-goal/goal.js"></script>
   <script defer src="assets/js/config.js"></script>
   <link rel="stylesheet" href="assets/css/now-playing.css">
   <script defer src="assets/js/storage.js"></script>
@@ -14,6 +15,7 @@
   <script defer src="assets/js/download.js"></script>
   <script defer src="assets/js/settings.js"></script>
   <script defer src="assets/js/bar.js"></script>
+  <script defer src="custom-goal/preview.js"></script>
 </head>
 <body>
 <div class="editor-scroll">
@@ -211,34 +213,71 @@
         </section>
         <section id="bar" hidden>
           <h2>Донат-полоска</h2>
-          <p>Генератор CSS для виджета цели DonationAlerts. Готовый код вставьте в «Пользовательский CSS» источника в OBS.</p>
-          <div class="pair">
-            <label>Форма<select data-key="barShape"><option value="rounded">Скруглённая</option><option value="pill">Капсула</option><option value="bar">Прямоугольник</option><option value="tree">Ёлка</option><option value="mug">Кружка пива</option></select></label>
-            <label>Заливка<select data-key="barFill"><option value="horizontal">Слева направо</option><option value="vertical">Снизу вверх</option></select></label>
+          <div class="row">
+            <label id="goalProfilePicker" hidden>Профиль<select id="goalProfile"></select></label>
+            <button type="button" id="addGoalProfile">Добавить полоску</button>
           </div>
-          <div class="pair">
-            <label>Ширина, px<input type="number" data-key="barWidth"></label>
-            <label>Высота, px<input type="number" data-key="barHeight"></label>
-            <label>Скругление, px<input type="number" data-key="barRadius"></label>
-            <label>Свечение, px<input type="number" data-key="barGlow"></label>
+          <div id="goalSettings" hidden>
+          <label>Название профиля<input id="goalProfileName" maxlength="80" required></label>
+          <label>Файл в custom-goal<select id="goalSource"><option>goal.json</option><option>goal 1.json</option><option>goal 2.json</option></select></label>
+          <div class="row">
+            <p id="goalOutput"></p>
+            <button type="button" id="downloadGoal" hidden>Скачать HTML для OBS</button>
           </div>
-          <div class="pair">
-            <label>Фон полоски<input aria-label="Цвет фона полоски" type="color" data-key="barTrackColor"></label>
-            <label>Заливка<input aria-label="Цвет заливки" type="color" data-key="barFillColor"></label>
-            <label>Конец градиента<input aria-label="Цвет конца градиента" type="color" data-key="barFillEndColor"></label>
-            <label>Текст<input aria-label="Цвет текста полоски" type="color" data-key="barTextColor"></label>
+          <p id="goalStatus" role="status"></p>
+          <label id="goalPicker">Загрузить JSON для предпросмотра
+            <input id="goalFile" type="file" accept=".json">
+          </label>
+          <div id="goalControls" hidden>
+            <label>Собрано, <span id="goalCurrency"></span>
+              <input id="goalAmount" type="number" min="0" step="any" required>
+            </label>
+            <button type="button" id="goalReset">Вернуть сумму из файла</button>
+            <p>Пробная сумма видна только здесь. OBS читает файл выбранного профиля.</p>
           </div>
-          <button type="button" id="barFromRotator">Взять цвета и шрифт ротатора</button>
-          <label>Шрифт, установленный в системе<input data-key="barFontFamily" maxlength="200" placeholder="Например, Montserrat"></label>
-          <label class="check"><input type="checkbox" data-key="barEmbedFont">Встроить шрифт заголовка ротатора в CSS</label>
-          <p id="barFontNote"></p>
-          <label class="check"><input type="checkbox" data-key="barTextInside">Текст лежит внутри полоски</label>
-          <h3>Разметка виджета</h3>
-          <label>Селектор полоски<input data-key="barTrackSel" maxlength="200"></label>
-          <label>Селектор заливки<input data-key="barFillSel" maxlength="200"></label>
-          <label>Селектор текста<input data-key="barTextSel" maxlength="200"></label>
-          <label>HTML-дамп виджета для предпросмотра (необязательно)<textarea id="barMarkup" rows="5" spellcheck="false" placeholder="Вставьте разметку виджета цели. Хранится только в этом браузере."></textarea></label>
-          <button type="button" id="barMarkupClear">Вернуть пример</button>
+          <details class="advanced">
+            <summary>Оформление</summary>
+            <div>
+              <p>Нажмите «Сохранить», чтобы применить оформление профилей в OBS. Для штатного виджета DonationAlerts можно скопировать CSS.</p>
+              <div class="pair">
+                <label>Форма<select data-key="barShape"><option value="rounded">Скруглённая</option><option value="pill">Капсула</option><option value="bar">Прямоугольник</option><option value="tree">Ёлка</option><option value="mug">Кружка пива</option><option value="svg">SVG</option></select></label>
+                <label>Заливка<select data-key="barFill"><option value="horizontal">Слева направо</option><option value="vertical">Снизу вверх</option></select></label>
+              </div>
+              <div id="barSvgOptions" hidden>
+                <label>Файл из data/svg<select data-key="barSvg"></select></label>
+                <button type="button" id="barSvgRefresh">Обновить список SVG</button>
+                <p id="barSvgNote" role="status"></p>
+              </div>
+              <div class="pair">
+                <label>Ширина, px<input type="number" data-key="barWidth"></label>
+                <label>Высота, px<input type="number" data-key="barHeight"></label>
+                <label>Скругление, px<input type="number" data-key="barRadius"></label>
+                <label>Свечение, px<input type="number" data-key="barGlow"></label>
+              </div>
+              <div class="pair">
+                <label>Фон полоски<input aria-label="Цвет фона полоски" type="color" data-key="barTrackColor"></label>
+                <label>Заливка<input aria-label="Цвет заливки" type="color" data-key="barFillColor"></label>
+                <label>Конец градиента<input aria-label="Цвет конца градиента" type="color" data-key="barFillEndColor"></label>
+                <label>Текст<input aria-label="Цвет текста полоски" type="color" data-key="barTextColor"></label>
+              </div>
+              <button type="button" id="barFromRotator">Взять цвета и шрифт ротатора</button>
+              <label>Шрифт, установленный в системе<input data-key="barFontFamily" maxlength="200" placeholder="Например, Montserrat"></label>
+              <label class="check"><input type="checkbox" data-key="barEmbedFont">Встроить шрифт заголовка ротатора в CSS</label>
+              <p id="barFontNote"></p>
+              <label class="check"><input type="checkbox" data-key="barTextInside">Текст лежит внутри полоски</label>
+            </div>
+          </details>
+          <details class="advanced">
+            <summary>Разметка виджета</summary>
+            <div>
+              <label>Селектор полоски<input data-key="barTrackSel" maxlength="200"></label>
+              <label>Селектор заливки<input data-key="barFillSel" maxlength="200"></label>
+              <label>Селектор текста<input data-key="barTextSel" maxlength="200"></label>
+              <label>HTML-дамп виджета для предпросмотра (необязательно)<textarea id="barMarkup" rows="5" spellcheck="false" placeholder="Вставьте разметку виджета цели. Хранится только в этом браузере."></textarea></label>
+              <button type="button" id="barMarkupClear">Вернуть пример</button>
+            </div>
+          </details>
+          </div>
         </section>
         <section id="resources" hidden>
           <div class="row spread"><h2>Ресурсы</h2><button id="scan">Обновить</button></div>
@@ -368,8 +407,8 @@
       <aside class="panel" id="barPane" hidden>
         <div class="row spread"><h2>Предпросмотр полоски</h2><span class="size" id="barSize"></span></div>
         <div id="barStage"><iframe id="barFrame" title="Предпросмотр донат-полоски" sandbox="allow-same-origin"></iframe></div>
-        <label>Заполнено, %<input type="range" id="barPercent" min="0" max="100" value="62"><output id="barPercentOut">62</output></label>
-        <label>Пример текста<select id="barSample"><option value="short">Короткий</option><option value="long">Длинный</option></select></label>
+        <label>Заполнено, %<input type="range" id="barPercent" min="0" max="100" step="0.01" value="62"><output id="barPercentOut">62</output></label>
+        <label>Пример текста<select id="barSample"><option value="short">Короткий</option><option value="long">Длинный</option><option value="goal" hidden>Данные JSON</option></select></label>
         <h3>CSS для OBS</h3>
         <textarea id="barCss" rows="9" readonly spellcheck="false"></textarea>
         <div class="row"><button class="primary" id="barCopy">Скопировать CSS</button><span id="barCopyStatus" role="status"></span></div>
@@ -384,6 +423,16 @@
       <button class="primary" id="save">Сохранить</button>
     </div>
   </footer>
+  <dialog id="createGoal" aria-labelledby="createGoalTitle">
+    <form id="createGoalForm">
+      <h2 id="createGoalTitle">Добавить полоску</h2>
+      <label>Файл в custom-goal<select id="newGoalFile" autofocus><option>goal.json</option><option>goal 1.json</option><option>goal 2.json</option></select></label>
+      <div class="row">
+        <button type="button" id="cancelGoal">Отмена</button>
+        <button type="submit" class="primary">Создать</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="removeResource" aria-labelledby="removeTitle" aria-describedby="removeFile removeEffect">
     <h2 id="removeTitle"></h2>
     <strong id="removeFile"></strong>

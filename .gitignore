@@ -2,6 +2,8 @@
 !/data/.rotator
 !/data/fonts/
 !/data/icons/
+!/data/svg/
+!/data/goals/
 !/data/backups/
 /data/*/*
 !/data/*/.gitkeep

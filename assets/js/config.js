@@ -30,7 +30,7 @@ const RotatorConfig = (() => {
     titleSize: 32, subtitleSize: 16, titleWeight: 600, subtitleWeight: 400, letterSpacing: 0, lineGap: 0,
     barShape: "rounded", barFill: "horizontal", barWidth: 360, barHeight: 36, barRadius: 12, barGlow: 0,
     barTrackColor: "#2a2433", barFillColor: "#d8b982", barFillEndColor: "#b8935a", barTextColor: "#f5e8d0",
-    barFontFamily: "", barEmbedFont: false, barTextInside: false,
+    barFontFamily: "", barEmbedFont: false, barTextInside: false, barSvg: "",
     barTrackSel: ".progress-track", barFillSel: ".progress-fill", barTextSel: ".progress-text",
     items: [
       { id: "welcome", title: "Добро пожаловать на стрим", subtitle: "Приятного просмотра!", enabled: true },
@@ -55,7 +55,7 @@ const RotatorConfig = (() => {
     titleWeight: [100, 900], subtitleWeight: [100, 900], letterSpacing: [-3, 15], lineGap: [0, 100]
   };
   const choices = {
-    barShape: ["rounded", "pill", "bar", "tree", "mug"], barFill: ["horizontal", "vertical"],
+    barShape: ["rounded", "pill", "bar", "tree", "mug", "svg"], barFill: ["horizontal", "vertical"],
     backgroundType: ["solid", "gradient", "glass", "fade"],
     musicBackgroundType: ["none", "solid", "gradient", "glass", "fade"],
     musicFadeDirection: ["both", "left", "right"],
@@ -71,14 +71,10 @@ const RotatorConfig = (() => {
     for (let i = 0; i < value.length; i++) hash = Math.imul(hash ^ value.charCodeAt(i), 16777619);
     return (hash >>> 0).toString(36);
   }
-  function normalize(raw) {
-    if (!raw || !Array.isArray(raw.items) || (raw.version != null && raw.version !== 1)) {
-      throw Error("Ожидается конфигурация Text Rotator с массивом items.");
-    }
-    if (raw.items.length > 100) throw Error("Можно сохранить не больше 100 надписей.");
+  function normalizeFields(raw, barOnly = false) {
     const result = {};
     for (const [key, fallback] of Object.entries(defaults)) {
-      if (key === "items") continue;
+      if (key === "items" || (barOnly && !key.startsWith("bar"))) continue;
       const value = key === "musicBrowser" && "musicOtherSources" in raw
         ? raw.musicOtherSources === true && (raw.musicBrowser ?? raw.musicYouTube) === true
         : raw[key] ?? fallback;
@@ -92,11 +88,35 @@ const RotatorConfig = (() => {
       }
       result[key] = value;
     }
-    for (const key of ["titleFont", "subtitleFont", "musicFont"]) {
-      if (!/^[^/\\]+\.(ttf|woff2?|otf)$/i.test(result[key])) result[key] = "";
-    }
+    if (!/^[^/\\]+\.svg$/i.test(result.barSvg)) result.barSvg = "";
     for (const key of ["barTrackSel", "barFillSel", "barTextSel", "barFontFamily"]) {
       if (result[key].length > 200 || /[{};<>\\]/.test(result[key])) throw Error("Недопустимые символы в поле " + key);
+    }
+    return result;
+  }
+  function normalize(raw) {
+    if (!raw || !Array.isArray(raw.items) || (raw.version != null && raw.version !== 1)) {
+      throw Error("Ожидается конфигурация Text Rotator с массивом items.");
+    }
+    if (raw.items.length > 100) throw Error("Можно сохранить не больше 100 надписей.");
+    const result = normalizeFields(raw);
+    const profiles = raw.barProfiles ?? [];
+    if (!Array.isArray(profiles)) throw Error("Некорректный список полосок.");
+    const profileIds = new Set();
+    result.barProfiles = profiles.map(profile => {
+      if (!profile || typeof profile.id !== "string" || !/^[a-z0-9-]+$/.test(profile.id) ||
+          profileIds.has(profile.id) || typeof profile.name !== "string" || !profile.name.trim() ||
+          (profile.file != null && (typeof profile.file !== "string" || !/^[^/\\]+\.json$/i.test(profile.file)))) {
+        throw Error("Некорректный профиль полоски.");
+      }
+      profileIds.add(profile.id);
+      const files = { "10122951": "goal 1.json", "10122952": "goal 2.json" };
+      const file = profile.file ?? files[profile.goalId] ?? "goal.json";
+      return { id: profile.id, name: profile.name.trim(), file, style: normalizeFields(profile.style || {}, true) };
+    });
+    if (result.barProfiles.length) Object.assign(result, result.barProfiles[0].style);
+    for (const key of ["titleFont", "subtitleFont", "musicFont"]) {
+      if (!/^[^/\\]+\.(ttf|woff2?|otf)$/i.test(result[key])) result[key] = "";
     }
     result.iconNames = {};
     for (const [file, name] of Object.entries(raw.iconNames ?? {})) {

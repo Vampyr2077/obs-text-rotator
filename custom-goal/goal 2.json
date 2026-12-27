@@ -1,0 +1,16 @@
+{
+  "data": {
+    "id": 10122952,
+    "is_active": 1,
+    "is_default": 1,
+    "title": "Цель вторая",
+    "currency": "RUB",
+    "start_amount": 0,
+    "raised_amount": 8556,
+    "goal_amount": 34627,
+    "started_at": "2026-12-13 17:08:53",
+    "started_at_ts": 1797181733,
+    "expires_at": "2026-12-31 19:59:00",
+    "expires_at_ts": 1798747140
+  }
+}

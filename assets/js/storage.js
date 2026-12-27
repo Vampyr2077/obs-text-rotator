@@ -45,7 +45,7 @@ class ProjectFolder {
     if (this.handle.name !== "data" || marker.trim() !== "obs-text-rotator-v1") {
       throw Error("Выберите папку data рядом с settings.html. В ней должен быть файл .rotator.");
     }
-    for (const name of ["fonts", "icons", "backups"]) {
+    for (const name of ["fonts", "icons", "svg", "backups", "goals"]) {
       this[name] = await this.handle.getDirectoryHandle(name, { create: true });
     }
     return this.lock(async () => {
