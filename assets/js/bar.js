@@ -17,14 +17,20 @@ function activeBar() {
   return activeProfile()?.style ?? draft;
 }
 
-function loadBarProfiles() {
+function goalFilename(profile) {
+  return "goal-" + profile.number + ".html";
+}
+
+function loadBarProfiles(goal) {
   const profile = activeProfile();
   $("goalSettings").hidden = !profile;
   $("goalProfilePicker").hidden = !profile;
+  $("removeGoalProfile").hidden = !profile;
   $("barPane").hidden = !profile || $("bar").hidden;
   if (!profile) {
     $("goalProfile").replaceChildren();
     $("goalProfileName").setCustomValidity("");
+    previewGoal = null;
     return;
   }
   activeProfileId = profile.id;
@@ -33,23 +39,53 @@ function loadBarProfiles() {
   select.value = profile.id;
   $("goalProfileName").value = profile.name;
   $("goalProfileName").setCustomValidity("");
-  const source = $("goalSource");
-  if (![...source.options].some(option => option.value === profile.file)) {
-    source.add(new Option(profile.file));
-  }
-  source.value = profile.file;
-  $("goalOutput").textContent = "OBS · " + (profile.id === "1" ? "goal.html" : "goal-" + profile.id + ".html");
-  $("downloadGoal").hidden = profile.id === "1";
+  loadGoalLink(profile);
+  $("fetchGoalStatus").textContent = "";
+  $("goalOutput").textContent = "OBS · " + goalFilename(profile);
   $("barMarkup").value = "";
   try { $("barMarkup").value = localStorage.getItem(barMarkupKey()) || ""; } catch {}
   renderBarSvgOptions();
   syncBarControls();
-  readProfileGoal(profile);
+  readProfileGoal(profile, goal);
 }
 
 $("goalProfile").onchange = () => {
   activeProfileId = $("goalProfile").value;
   loadBarProfiles();
+};
+
+$("removeGoalProfile").onclick = async () => {
+  const profile = activeProfile();
+  const folder = project;
+  if (!folder) {
+    $("fetchGoalStatus").textContent = "Подключите папку data для удаления полоски.";
+    return;
+  }
+  const name = /^data\/goals\/([1-9]\d*\.json)$/.exec(profile.file)?.[1];
+  const effect = DA_API_BASE
+    ? "При сохранении синхронизация остановится. Удалите " + goalFilename(profile) + " вручную."
+    : "При сохранении будут удалены " + goalFilename(profile) + (name ? " и данные сбора." : ".");
+  if (!confirm("Удалить полоску «" + profile.name + "»?\n" + effect)) return;
+  lockEditor(true);
+  try {
+    if (name && !DA_API_BASE) {
+      try {
+        const file = await (await folder.goals.getFileHandle(name)).getFile();
+        removals.set("goals/" + name, { kind: "goals", file });
+      } catch (error) {
+        if (error.name !== "NotFoundError") throw error;
+      }
+    }
+    removals.set(goalFilename(profile), {
+      kind: "goalHtml", id: profile.id, number: profile.number, remote: Boolean(profile.readKey)
+    });
+    draft.barProfiles = draft.barProfiles.filter(item => item !== profile);
+    loadBarProfiles();
+  } catch {
+    $("fetchGoalStatus").textContent = "Не удалось проверить файл сбора. Проверьте доступ к папке data.";
+  } finally {
+    lockEditor(false);
+  }
 };
 $("goalProfileName").oninput = () => {
   const input = $("goalProfileName");
@@ -58,40 +94,66 @@ $("goalProfileName").oninput = () => {
   $("goalProfile").selectedOptions[0].textContent = activeProfile().name;
   updateStatus();
 };
-$("goalSource").onchange = () => {
-  activeProfile().file = $("goalSource").value;
-  readProfileGoal(activeProfile());
-  updateStatus();
-};
 $("addGoalProfile").onclick = () => {
-  $("newGoalFile").value = "goal.json";
+  $("createGoalStatus").textContent = "";
+  $("newGoalUrl").value = "";
+  $("newGoalUrl").setCustomValidity("");
   $("createGoal").showModal();
 };
 $("cancelGoal").onclick = () => $("createGoal").close();
-$("createGoalForm").onsubmit = event => {
+$("createGoal").onclose = () => { $("newGoalUrl").value = ""; };
+$("newGoalUrl").oninput = () => $("newGoalUrl").setCustomValidity("");
+$("createGoalForm").onsubmit = async event => {
   event.preventDefault();
-  const first = !draft.barProfiles.length;
+  const submit = $("createGoalSubmit");
+  if (submit.disabled) return;
+  const link = readGoalLink($("newGoalUrl"));
+  if (!link) return;
+  const dialog = $("createGoal");
+  const input = $("newGoalUrl");
+  const originalDraft = draft;
+  submit.disabled = true;
+  input.readOnly = true;
+  $("createGoalStatus").textContent = "Получаю данные сбора…";
+  const id = crypto.randomUUID();
+  let result;
+  try {
+    result = await fetchGoalData(link, { id });
+  } catch (error) {
+    $("createGoalStatus").textContent = error.message;
+    return;
+  } finally {
+    submit.disabled = false;
+    input.readOnly = false;
+  }
+  if (!dialog.open || draft !== originalDraft || input.value.trim() !== link.url) return;
+  const number = draft.nextBarNumber++;
   const profile = {
-    id: first ? "1" : crypto.randomUUID(),
-    name: "Полоска " + (draft.barProfiles.length + 1),
-    file: $("newGoalFile").value,
+    id,
+    readKey: result.readKey,
+    number,
+    name: "Полоска " + number,
+    file: goalDataPath(link.goalId),
+    goalId: link.goalId,
     style: structuredClone(activeProfile()?.style ?? Object.fromEntries(
       Object.entries(draft).filter(([key]) => key.startsWith("bar") && key !== "barProfiles")
     ))
   };
+  profile.style.barSyncSeconds = 5;
   draft.barProfiles.push(profile);
+  rememberGoalLink(profile, link);
   activeProfileId = profile.id;
-  loadBarProfiles();
+  loadBarProfiles(result.data);
   updateStatus();
-  $("createGoal").close();
+  dialog.close();
 };
 $("downloadGoal").onclick = () => {
-  const id = activeProfile().id;
-  const html = '<!doctype html><html lang="ru" data-profile="' + id +
+  const profile = activeProfile();
+  const html = '<!doctype html><html lang="ru" data-profile="' + profile.id +
     '"><meta charset="utf-8"><title>Сбор донатов</title><script defer src="assets/js/config.js"></script><script defer src="custom-goal/goal.js"></script><script defer src="custom-goal/overlay.js"></script><body></body></html>';
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-  link.download = "goal-" + id + ".html";
+  link.download = goalFilename(profile);
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 };
@@ -204,19 +266,16 @@ function barMarkup() {
   if ($("barSample").value === "goal" && previewGoal) {
     return goalMarkup(activeBar(), previewGoal, $("goalAmount").valueAsNumber);
   }
-  let custom = "";
-  try { custom = localStorage.getItem(barMarkupKey()) || ""; } catch {}
-  if (custom.trim()) return custom;
-  const long = $("barSample").value === "long";
-  const title = long ? "Сбор на новый игровой микрофон и звуковую карту для стрима, спасибо всем!" : "Сбор на микрофон";
-  return barTemplate(draft, title, sampleTotal());
+  if ($("barMarkup").value.trim()) return $("barMarkup").value;
+  const title = $("barSample").value === "long"
+    ? "Сбор на новый игровой микрофон и звуковую карту для стрима, спасибо всем!" : "Сбор на микрофон";
+  return barTemplate(activeBar(), title, sampleTotal());
 }
 function sampleTotal() {
-  const amount = $("barPercent").valueAsNumber * 200;
-  return goalTotal({ goal_amount: 20000, currency: "₴" }, amount);
+  return goalTotal({ goal_amount: 20000, currency: "₴" }, $("barPercent").valueAsNumber * 200);
 }
 function applyBarPercent() {
-  const percent = Number($("barPercent").value);
+  const percent = $("barPercent").valueAsNumber;
   const fromGoal = $("barSample").value === "goal" && previewGoal;
   $("barPercentOut").textContent = fromGoal
     ? Number(($("goalAmount").valueAsNumber / previewGoal.goal_amount * 100).toFixed(2))
@@ -224,22 +283,17 @@ function applyBarPercent() {
   const doc = $("barFrame").contentDocument;
   if (!doc) return;
   const total = doc.querySelector(".progress-text b");
-  if (total && fromGoal) {
-    total.textContent = goalTotal(previewGoal, $("goalAmount").valueAsNumber);
-  } else if (total && !$("barMarkup").value.trim()) {
-    total.textContent = sampleTotal();
-  }
+  if (total && fromGoal) total.textContent = goalTotal(previewGoal, $("goalAmount").valueAsNumber);
+  else if (total && !$("barMarkup").value.trim()) total.textContent = sampleTotal();
   try {
     const selector = fromGoal ? ".progress-fill" : barSelector(activeBar().barFillSel, ".progress-fill");
-    doc.querySelectorAll(selector).forEach(element => {
-      setBarProgress(element, percent);
-    });
+    doc.querySelectorAll(selector).forEach(element => setBarProgress(element, percent));
   } catch {}
 }
 function refreshBar(force = false) {
   if (!activeProfile()) return;
   const keys = Object.keys(activeBar());
-  const signature = JSON.stringify([keys.map(key => activeBar()[key]), draft.titleFont, barFontData?.name, $("barSample").value, $("barMarkup").value, $("goalAmount").value]);
+  const signature = JSON.stringify([keys.map(key => activeBar()[key]), draft.titleFont, barFontData?.name, $("barSample").value, $("goalAmount").value, $("barMarkup").value]);
   if (!force && signature === barSignature) return;
   barSignature = signature;
   const svg = barSvgFiles.get(activeBar().barSvg)?.url;
@@ -308,7 +362,7 @@ $("barFromRotator").onclick = () => {
 };
 
 $("barMarkup").addEventListener("input", () => {
-  if ($("barSample").value === "goal") $("barSample").value = "short";
+  $("barSample").value = "short";
   try { localStorage.setItem(barMarkupKey(), $("barMarkup").value); } catch {}
   refreshBar(true);
 });

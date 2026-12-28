@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="assets/css/widget.css">
   <link rel="stylesheet" href="assets/css/settings.css">
   <script defer src="custom-goal/goal.js"></script>
+  <script defer src="custom-goal/donation-alerts.js"></script>
   <script defer src="assets/js/config.js"></script>
   <link rel="stylesheet" href="assets/css/now-playing.css">
   <script defer src="assets/js/storage.js"></script>
@@ -213,27 +214,36 @@
         </section>
         <section id="bar" hidden>
           <h2>Донат-полоска</h2>
+          <p id="goalConnectionStatus" role="status"></p>
           <div class="row">
             <label id="goalProfilePicker" hidden>Профиль<select id="goalProfile"></select></label>
             <button type="button" id="addGoalProfile">Добавить полоску</button>
+            <button type="button" class="remove-file" id="removeGoalProfile" hidden>Удалить полоску</button>
           </div>
           <div id="goalSettings" hidden>
           <label>Название профиля<input id="goalProfileName" maxlength="80" required></label>
-          <label>Файл в custom-goal<select id="goalSource"><option>goal.json</option><option>goal 1.json</option><option>goal 2.json</option></select></label>
+          <label>Ссылка на виджет сбора DonationAlerts
+            <input id="goalWidgetUrl" type="password" placeholder="https://www.donationalerts.com/widget/goal/…" autocomplete="off" spellcheck="false">
+          </label>
+          <p id="goalId"></p>
+          <label>Интервал синхронизации с DA, сек.
+            <input type="number" data-key="barSyncSeconds">
+          </label>
+          <div class="row">
+            <button type="button" class="primary" id="fetchGoal">Получить данные</button>
+            <span id="fetchGoalStatus" role="status"></span>
+          </div>
           <div class="row">
             <p id="goalOutput"></p>
-            <button type="button" id="downloadGoal" hidden>Скачать HTML для OBS</button>
+            <button type="button" id="downloadGoal">Скачать HTML для OBS</button>
           </div>
           <p id="goalStatus" role="status"></p>
-          <label id="goalPicker">Загрузить JSON для предпросмотра
-            <input id="goalFile" type="file" accept=".json">
-          </label>
           <div id="goalControls" hidden>
             <label>Собрано, <span id="goalCurrency"></span>
               <input id="goalAmount" type="number" min="0" step="any" required>
             </label>
-            <button type="button" id="goalReset">Вернуть сумму из файла</button>
-            <p>Пробная сумма видна только здесь. OBS читает файл выбранного профиля.</p>
+            <button type="button" id="goalReset">Вернуть сумму сбора</button>
+            <p>Пробная сумма видна только в предпросмотре.</p>
           </div>
           <details class="advanced">
             <summary>Оформление</summary>
@@ -415,7 +425,7 @@
         <div class="row spread"><h2>Предпросмотр полоски</h2><span class="size" id="barSize"></span></div>
         <div id="barStage"><iframe id="barFrame" title="Предпросмотр донат-полоски" sandbox="allow-same-origin"></iframe></div>
         <label>Заполнено, %<input type="range" id="barPercent" min="0" max="100" step="0.01" value="62"><output id="barPercentOut">62</output></label>
-        <label>Пример текста<select id="barSample"><option value="short">Короткий</option><option value="long">Длинный</option><option value="goal" hidden>Данные JSON</option></select></label>
+        <label>Пример текста<select id="barSample"><option value="short">Короткий</option><option value="long">Длинный</option><option value="goal" hidden>Данные сбора</option></select></label>
         <h3>CSS для OBS</h3>
         <textarea id="barCss" rows="9" readonly spellcheck="false"></textarea>
         <div class="row"><button class="primary" id="barCopy">Скопировать CSS</button><span id="barCopyStatus" role="status"></span></div>
@@ -433,10 +443,13 @@
   <dialog id="createGoal" aria-labelledby="createGoalTitle">
     <form id="createGoalForm">
       <h2 id="createGoalTitle">Добавить полоску</h2>
-      <label>Файл в custom-goal<select id="newGoalFile" autofocus><option>goal.json</option><option>goal 1.json</option><option>goal 2.json</option></select></label>
+      <label>Ссылка на виджет сбора DonationAlerts
+        <input id="newGoalUrl" type="password" placeholder="https://www.donationalerts.com/widget/goal/…" autocomplete="off" spellcheck="false" required autofocus>
+      </label>
+      <p id="createGoalStatus" role="status"></p>
       <div class="row">
         <button type="button" id="cancelGoal">Отмена</button>
-        <button type="submit" class="primary">Создать</button>
+        <button type="submit" id="createGoalSubmit" class="primary">Создать</button>
       </div>
     </form>
   </dialog>

@@ -10,6 +10,7 @@ let saved = RotatorConfig.defaults();
 let draft = structuredClone(saved);
 let selected = 0;
 let busy = false;
+let pendingGoalSync = false;
 let recovery = false;
 let resources = [];
 const removals = new Map();
@@ -44,7 +45,7 @@ function message(text, error = false) {
 }
 
 function dirty() {
-  return removals.size > 0 || JSON.stringify(saved) !== JSON.stringify(draft);
+  return pendingGoalSync || removals.size > 0 || JSON.stringify(saved) !== JSON.stringify(draft);
 }
 
 function updateStatus() {
@@ -345,7 +346,7 @@ for (const input of controls) {
   const key = input.dataset.key;
   if (input.type === "number") {
     [input.min, input.max] = RotatorConfig.limits[key];
-    input.step = /^(width|height|music(Sync|Pause)Seconds|bar(Width|Height|Radius|Glow))$/.test(key) ? "1" : "any";
+    input.step = /^(width|height|music(Sync|Pause)Seconds|bar(Width|Height|Radius|Glow|SyncSeconds))$/.test(key) ? "1" : "any";
     input.required = true;
   }
   const commitControl = () => {
@@ -585,6 +586,7 @@ async function connect(handle) {
     $("setupMessage").textContent = "";
     $("reconnect").hidden = true;
     loadDraft(keep ? draft : saved);
+    if (!DA_API_BASE) syncSavedGoals(saved).catch(error => { $("goalConnectionStatus").textContent = error.message; });
     if (recovery) openTab("preferences");
     else if (!$("music").hidden) refreshMusic();
     await rememberedFolder(handle).catch(() => {});
@@ -732,7 +734,7 @@ $("scan").onclick = () => {
 };
 
 $("save").onclick = async () => {
-  const profileInputs = draft.barProfiles.length ? [$("goalProfileName")] : [];
+  const profileInputs = draft.barProfiles.length ? [$("goalProfileName"), $("goalWidgetUrl")] : [];
   const invalid = [...controls, ...profileInputs, $("durationSeconds"), $("iconGap")].find(input => !input.validity.valid);
   if (invalid) {
     openTab(invalid.closest("section").id);
@@ -755,13 +757,23 @@ $("save").onclick = async () => {
   let failed = false;
   try {
     const config = RotatorConfig.normalize(draft);
+    const previous = pendingGoalSync ? null : saved;
     const files = [...removals.values()];
-    result = await project.save(config, files);
+    const html = files.filter(item => item.kind === "goalHtml");
+    result = await project.save(config, files.filter(item => item.kind !== "goalHtml"));
     saved = config;
     if (config.barProfiles.length) Object.assign(draft, config.barProfiles[0].style);
     recovery = false;
     if (files.length) {
       removals.clear();
+      for (const item of html) removals.set("goal-" + item.number + ".html", item);
+    }
+    pendingGoalSync = Boolean(DA_API_BASE);
+    const warning = await syncSavedGoals(config, html, previous);
+    pendingGoalSync = false;
+    removals.clear();
+    if (warning) result = warning;
+    if (files.length) {
       await scanResources().catch(() => { result = result || "Сохранено. Обновите список ресурсов."; });
     }
     await showHistory().catch(() => { result = result || "Сохранено. Список копий недоступен."; });
@@ -814,7 +826,7 @@ async function initialize() {
   $("path").value = dataURL.hostname
     ? "\\\\" + dataURL.hostname + path.replaceAll("/", "\\")
     : /^\/[a-z]:\//i.test(path) ? path.slice(1).replaceAll("/", "\\") : path;
-  if (location.origin === "http://127.0.0.1:38741") {
+  if (!DA_API_BASE && location.origin === DA_EDITOR) {
     fetch("/project-path").then(response => response.text()).then(value => {
       $("path").value = value;
     }).catch(() => {});

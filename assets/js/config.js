@@ -31,7 +31,7 @@ const RotatorConfig = (() => {
     barShape: "rounded", barFill: "horizontal", barWidth: 360, barHeight: 36, barRadius: 12, barGlow: 0,
     barTrackColor: "#2a2433", barFillColor: "#d8b982", barFillEndColor: "#b8935a", barTextColor: "#f5e8d0",
     barFontFamily: "", barEmbedFont: false, barTextInside: false, barSvg: "", barPatternColor: "#0f0d12",
-    barPatternOutline: "", barReveal: false, barOutlineFile: "",
+    barPatternOutline: "", barReveal: false, barOutlineFile: "", barSyncSeconds: 5,
     barTrackSel: ".progress-track", barFillSel: ".progress-fill", barTextSel: ".progress-text",
     items: [
       { id: "welcome", title: "Добро пожаловать на стрим", subtitle: "Приятного просмотра!", enabled: true },
@@ -41,6 +41,7 @@ const RotatorConfig = (() => {
   };
   const limits = {
     barWidth: [20, 1920], barHeight: [8, 1080], barRadius: [0, 500], barGlow: [0, 40],
+    barSyncSeconds: [1, 86400],
     pollSeconds: [1, 604800], intervalSeconds: [1, 3600], motionDurationMs: [100, 3000],
     musicSyncSeconds: [1, 60], musicPauseSeconds: [0, 60],
     musicMotionDurationMs: [100, 3000],
@@ -82,7 +83,7 @@ const RotatorConfig = (() => {
       if (typeof value !== typeof fallback ||
           (limits[key] && (!Number.isFinite(value) || value < limits[key][0] || value > limits[key][1])) ||
           (["width", "height", "fontRevision", "barWidth", "barHeight", "barRadius", "barGlow",
-            "musicSyncSeconds", "musicPauseSeconds"].includes(key) && !Number.isSafeInteger(value)) ||
+            "musicSyncSeconds", "musicPauseSeconds", "barSyncSeconds"].includes(key) && !Number.isSafeInteger(value)) ||
           (choices[key] && !choices[key].includes(value)) ||
           (key.endsWith("Color") && !/^#[0-9a-f]{6}$/i.test(value))) {
         throw Error("Некорректное значение поля " + key);
@@ -116,17 +117,36 @@ const RotatorConfig = (() => {
     const profiles = raw.barProfiles ?? [];
     if (!Array.isArray(profiles)) throw Error("Некорректный список полосок.");
     const profileIds = new Set();
+    const numbers = new Set();
+    let nextNumber = 1;
     result.barProfiles = profiles.map(profile => {
       if (!profile || typeof profile.id !== "string" || !/^[a-z0-9-]+$/.test(profile.id) ||
           profileIds.has(profile.id) || typeof profile.name !== "string" || !profile.name.trim() ||
-          (profile.file != null && (typeof profile.file !== "string" || !/^[^/\\]+\.json$/i.test(profile.file)))) {
+          (profile.file != null && typeof profile.file !== "string")) {
         throw Error("Некорректный профиль полоски.");
       }
       profileIds.add(profile.id);
-      const files = { "10122951": "goal 1.json", "10122952": "goal 2.json" };
-      const file = profile.file ?? files[profile.goalId] ?? "goal.json";
-      return { id: profile.id, name: profile.name.trim(), file, style: normalizeFields(profile.style || {}, true) };
+      let number = profile.number;
+      if (number == null) {
+        while (numbers.has(nextNumber)) nextNumber++;
+        number = nextNumber;
+      }
+      if (!Number.isSafeInteger(number) || number < 1 || numbers.has(number)) {
+        throw Error("Некорректный номер полоски.");
+      }
+      numbers.add(number);
+      nextNumber = Math.max(nextNumber, number + 1);
+      const goalId = String(profile.goalId ?? "");
+      if (goalId && !/^[1-9]\d*$/.test(goalId)) throw Error("Некорректный ID сбора.");
+      const file = goalId && profile.file === "data/goals/" + goalId + ".json" ? profile.file : "";
+      const readKey = profile.readKey ?? "";
+      if (typeof readKey !== "string" || (readKey && !/^[A-Za-z0-9_-]{43,128}$/.test(readKey))) {
+        throw Error("Некорректный ключ чтения полоски.");
+      }
+      return { id: profile.id, number, name: profile.name.trim(), file, goalId, readKey, style: normalizeFields(profile.style || {}, true) };
     });
+    result.nextBarNumber = Number.isSafeInteger(raw.nextBarNumber)
+      ? Math.max(nextNumber, raw.nextBarNumber) : nextNumber;
     if (result.barProfiles.length) Object.assign(result, result.barProfiles[0].style);
     for (const key of ["titleFont", "subtitleFont", "musicFont"]) {
       if (!/^[^/\\]+\.(ttf|woff2?|otf)$/i.test(result[key])) result[key] = "";

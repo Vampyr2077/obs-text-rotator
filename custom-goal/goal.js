@@ -1,5 +1,17 @@
 "use strict";
 
+// Адрес доверенного API. Пустая строка включает локальный режим.
+const DA_API_BASE = "";
+
+function goalApiUrl(route) {
+  if (!DA_API_BASE) return route;
+  const base = new URL(DA_API_BASE);
+  if (base.protocol !== "https:" || base.username || base.password || base.search || base.hash) {
+    throw Error("Укажите HTTPS-адрес сервера DA без параметров и логина.");
+  }
+  return base.href.replace(/\/+$/, "") + route;
+}
+
 async function loadGoal(source) {
   const response = source instanceof File ? source : await fetch(source, { cache: "no-store" });
   if (response instanceof Response && !response.ok) throw Error("HTTP " + response.status);
@@ -15,9 +27,23 @@ function validateGoal(data) {
   return data;
 }
 
-function loadProfileGoal(profile) {
-  return loadGoal("custom-goal/" + encodeURIComponent(profile.file));
+async function loadProfileGoal(profile) {
+  if (DA_API_BASE) {
+    if (!profile.readKey) throw Error("Подключите сбор к серверу в редакторе.");
+    const response = await fetch(goalApiUrl("/goal-data/" + encodeURIComponent(profile.id)), {
+      headers: { Authorization: "Bearer " + profile.readKey },
+      cache: "no-store", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!response.ok) throw Error("Сервер сбора · HTTP " + response.status);
+    const goal = validateGoal((await response.json()).data);
+    if (String(goal.id) !== profile.goalId) throw Error("Сервер вернул другой сбор.");
+    return goal;
+  }
+  return loadGoal(profile.file);
 }
+
+if (typeof module !== "undefined") module.exports = { validateGoal };
 
 const BAR_TREE = [[50,0],[68,28],[58,28],[78,52],[64,52],[92,80],[58,80],[58,100],[42,100],[42,80],[8,80],[36,52],[22,52],[42,28],[32,28]];
 // Высокая немецкая пивная кружка: широкая кромка, тяжёлое дно и большая ручка.
@@ -160,7 +186,7 @@ function buildBarCss(c, font, svg, customOutline) {
     const reveal = c.barReveal;
     const remaining = "calc(100% - var(--rt-progress, 0%))";
     const clip = vertical ? "inset(" + remaining + " 0 0 0)" : "inset(0 " + remaining + " 0 0)";
-    const visibility = reveal ? ["clip-path: " + clip] : [];
+    const visibility = reveal ? ["clip-path: " + clip, "transition: clip-path var(--rt-motion, 0s) ease-in-out"] : [];
     if (c.barPatternOutline && c.barPatternOutline !== c.barPatternColor) {
       // Intersect four shifted masks to expand the engraved cutouts by one pixel.
       const shifted = ["1px 0", "-1px 0", "0 1px", "0 -1px"].map(offset =>
@@ -234,6 +260,10 @@ const BAR_BASE_CSS = '.progress-text{gap:.4em}.progress>.progress-text b{margin-
 
 function setBarProgress(fill, percent) {
   const width = Math.min(100, Math.max(0, percent)) + "%";
+  if (fill.style.width) {
+    fill.parentElement.style.setProperty("--rt-motion", "1s");
+    fill.style.transition = "width var(--rt-motion) ease-in-out";
+  }
   fill.style.width = width;
   fill.parentElement.style.setProperty("--rt-progress", width);
 }

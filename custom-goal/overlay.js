@@ -7,6 +7,7 @@ document.head.append(style);
 document.body.append(overlay);
 document.body.style.cssText = "padding:0;align-items:center;height:100vh";
 let currentConfig;
+let currentAppearance;
 let goal;
 let goalFile;
 
@@ -28,22 +29,33 @@ async function refreshStyle() {
       config = RotatorConfig.defaults();
     }
     const profile = config.barProfiles.find(item => item.id === profileId);
-    if (!profile) {
+    if (!profile || !(DA_API_BASE ? profile.readKey : profile.file)) {
       overlay.replaceChildren();
       currentConfig = null;
+      currentAppearance = null;
+      goalFile = null;
       return;
     }
     const appearance = { ...profile.style, titleFont: config.titleFont, fontRevision: config.fontRevision };
-    const source = profile.file;
-    const signature = JSON.stringify([source, appearance]);
-    if (signature === currentConfig) return;
+    const source = DA_API_BASE ? profile.id + ":" + profile.goalId : profile.file;
     if (goalFile !== source) {
       overlay.replaceChildren();
       currentConfig = null;
-      goal = await loadProfileGoal(profile);
-      goalFile = source;
     }
-    draw(appearance);
+    const nextGoal = await loadProfileGoal(profile);
+    const layout = JSON.stringify([source, appearance]);
+    const signature = JSON.stringify([layout, nextGoal]);
+    if (signature === currentConfig) return;
+    goal = nextGoal;
+    goalFile = source;
+    if (layout !== currentAppearance) {
+      draw(appearance);
+      currentAppearance = layout;
+    } else {
+      overlay.querySelector(".progress-text span").textContent = goal.title;
+      overlay.querySelector(".progress-text b").textContent = goalTotal(goal, goal.raised_amount);
+    }
+    setBarProgress(overlay.querySelector(".progress-fill"), goal.raised_amount / goal.goal_amount * 100);
     currentConfig = signature;
   } catch (error) {
     console.warn("Не удалось обновить профиль полоски", error);
@@ -61,7 +73,6 @@ function draw(config) {
   const outline = config.barOutlineFile ? "data/svg/" + encodeURIComponent(config.barOutlineFile) : null;
   style.textContent = BAR_BASE_CSS + goalCss(config, font, svg, outline);
   overlay.innerHTML = goalMarkup(config, goal, goal.raised_amount);
-  setBarProgress(overlay.querySelector(".progress-fill"), goal.raised_amount / goal.goal_amount * 100);
   fit();
 }
 
