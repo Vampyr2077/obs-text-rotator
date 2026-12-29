@@ -30,7 +30,7 @@ function loadBarProfiles(goal) {
   if (!profile) {
     $("goalProfile").replaceChildren();
     $("goalProfileName").setCustomValidity("");
-    previewGoal = null;
+    readProfileGoal(null);
     return;
   }
   activeProfileId = profile.id;
@@ -46,6 +46,7 @@ function loadBarProfiles(goal) {
   try { $("barMarkup").value = localStorage.getItem(barMarkupKey()) || ""; } catch {}
   renderBarSvgOptions();
   syncBarControls();
+  if (!$("barPane").hidden) loadBarFont();
   readProfileGoal(profile, goal);
 }
 
@@ -241,9 +242,10 @@ async function loadBarFont() {
       reader.onerror = () => reject(reader.error);
       reader.readAsDataURL(file);
     });
-    if (draft.titleFont !== name) return;
+    if (draft.titleFont !== name || !activeProfile()?.style.barEmbedFont) return;
     barFontData = {name,url,size:file.size};
   } catch {
+    if (draft.titleFont !== name || !activeProfile()?.style.barEmbedFont) return;
     barFontData = null;
     updateBarFontNote("Не удалось прочитать файл шрифта.");
     refreshBar(true);
@@ -340,10 +342,6 @@ document.addEventListener("draftchanged", () => {
   }
   loadBarFont();
   refreshBar();
-});
-document.querySelector('[data-tab="bar"]').addEventListener("click", () => {
-  loadBarFont();
-  refreshBar(true);
 });
 $("barPercent").addEventListener("input", () => {
   if ($("barSample").value === "goal" && previewGoal) {

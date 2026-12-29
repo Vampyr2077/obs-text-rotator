@@ -140,7 +140,7 @@ $("goalWidgetUrl").onchange = () => {
       fetchStatus.textContent = "Вставьте ссылку на виджет сбора.";
       return;
     }
-    const current = request;
+    const current = ++request;
     button.disabled = true;
     fetchStatus.textContent = "Получаю данные…";
     try {
@@ -153,7 +153,6 @@ $("goalWidgetUrl").onchange = () => {
         $("goalId").textContent = "ID сбора · " + goalId;
         if (DA_API_BASE) $("goalWidgetUrl").value = "";
       }
-      request++;
       showGoal(result.data);
       updateStatus();
       fetchStatus.textContent = "Данные получены. Нажмите «Сохранить» для OBS.";
@@ -165,7 +164,7 @@ $("goalWidgetUrl").onchange = () => {
         fetchStatus.textContent = error.message;
       }
     } finally {
-      button.disabled = false;
+      if (current === request) button.disabled = false;
     }
   };
   function showGoal(goal) {
@@ -185,9 +184,9 @@ $("goalWidgetUrl").onchange = () => {
       const goal = local
         ? await loadGoal(await (await project.goals.getFileHandle(source.file.split("/").pop())).getFile())
         : await loadProfileGoal(source);
-      if (current === request) showGoal(goal);
+      if (current === request && activeProfile() === source) showGoal(goal);
     } catch {
-      if (current === request) status.textContent = DA_API_BASE
+      if (current === request && activeProfile() === source) status.textContent = DA_API_BASE
         ? "Не удалось получить данные с сервера. Проверьте подключение и ключ чтения."
         : "Нажмите «Получить данные» для загрузки сбора.";
     }
@@ -196,8 +195,13 @@ $("goalWidgetUrl").onchange = () => {
   amount.oninput = update;
   $("goalReset").onclick = reset;
   readProfileGoal = (profile, goal) => {
+    request++;
+    button.disabled = !DA_API_BASE && location.origin !== DA_EDITOR;
+    if (!profile) {
+      previewGoal = null;
+      return;
+    }
     if (goal) {
-      request++;
       showGoal(goal);
       return;
     }
@@ -210,6 +214,5 @@ $("goalWidgetUrl").onchange = () => {
     status.textContent = connected ? "Загружаю данные сбора…" : "Вставьте ссылку и нажмите «Получить данные».";
     if (!$("bar").hidden) refreshBar(true);
     if (connected) read(profile);
-    else request++;
   };
 }

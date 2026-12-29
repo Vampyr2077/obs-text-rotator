@@ -269,18 +269,13 @@ $("profileSelect").onchange = () => {
   const id = $("profileSelect").value;
   if (!id) {
     if (dirty() && !confirm("Загрузить сохранённую конфигурацию и заменить текущие несохранённые настройки?")) return renderPresets();
-    selectedPresetId = "";
     loadDraft(saved);
-    updatePreview();
-    renderPresets();
     return;
   }
   const profile = draft.profiles.find(item => item.id === id);
   if (!profile) return renderPresets();
   if (dirty() && !confirm("Заменить текущие несохранённые настройки пресетом «" + profile.name + "»?")) return renderPresets();
-  // Icon labels belong to the files, not to a preset.
-  loadDraft({ ...structuredClone(profile.settings), iconNames: { ...profile.settings.iconNames, ...draft.iconNames }, profiles: structuredClone(draft.profiles) }, id);
-  updatePreview();
+  loadDraft(RotatorConfig.applyPreset(draft, profile.settings), id);
   message("Пресет «" + profile.name + "» загружен. Для применения в OBS нажмите «Сохранить».");
 };
 
@@ -429,6 +424,16 @@ function renderFonts() {
   }
 }
 
+function syncSettingsControls() {
+  for (const input of controls) {
+    if (input.dataset.key.startsWith("bar")) continue;
+    const value = draft[input.dataset.key];
+    if (input.type === "checkbox") input.checked = value;
+    else input.value = value;
+  }
+  refreshAllColors();
+}
+
 function loadDraft(config, presetId = "") {
   const restoreFiles = removals.size > 0;
   removals.clear();
@@ -436,15 +441,10 @@ function loadDraft(config, presetId = "") {
   if (!Array.isArray(draft.profiles)) draft.profiles = [];
   selectedPresetId = presetId;
   renderFonts();
-  for (const input of controls) {
-    const value = draft[input.dataset.key];
-    if (input.type === "checkbox") input.checked = value;
-    else input.value = value;
-  }
-  refreshAllColors();
+  syncSettingsControls();
   renderPresets();
+  loadBarProfiles();
   selectItem(0);
-  if (typeof loadBarProfiles === "function") loadBarProfiles();
   if (restoreFiles && project) scanResources().catch(error => message("Не удалось обновить ресурсы: " + error.message, true));
 }
 
@@ -476,6 +476,10 @@ function openTab(id) {
   const returning = $("rotatorPane").hidden && showRotator;
   $("rotatorPane").hidden = !showRotator;
   $("barPane").hidden = id !== "bar" || !draft.barProfiles?.length;
+  if (!$("barPane").hidden) {
+    loadBarFont();
+    refreshBar(true);
+  }
   $("musicPane").hidden = id !== "music";
   $("chatPane").hidden = id !== "chat";
   updateChatPreview();
@@ -517,14 +521,7 @@ for (const input of controls) {
         if (backgroundFields.every(field => draft[field] === oldPreset[field])) {
           for (const field of backgroundFields) draft[field] = defaults[field];
         }
-        for (const control of controls) {
-          if (control.dataset.key.startsWith("bar")) continue;
-          const value = draft[control.dataset.key];
-          if (value == null) continue;
-          if (control.type === "checkbox") control.checked = value;
-          else control.value = value;
-        }
-        refreshAllColors();
+        syncSettingsControls();
       }
     }
     if (key === "barShape" || key === "barSvg") {
@@ -538,14 +535,7 @@ for (const input of controls) {
       for (const field of ["backgroundType", "backgroundColor", "backgroundEnabled", "backgroundOpacity", "gradientStartColor", "gradientEndColor", "gradientAngle", "glassColor", "glassShine", "glassBorder", "fadeColor", "fadeDirection", "fadeWidth"]) {
         if (Object.hasOwn(preset, field)) draft[field] = preset[field];
       }
-      for (const control of controls) {
-        if (control.dataset.key.startsWith("bar")) continue;
-        const value = draft[control.dataset.key];
-        if (value == null) continue;
-        if (control.type === "checkbox") control.checked = value;
-        else control.value = value;
-      }
-      refreshAllColors();
+      syncSettingsControls();
     }
     if (key === "backgroundType") draft.backgroundEnabled = draft.backgroundType !== "none";
     else if (["backgroundColor", "gradientStartColor", "gradientEndColor", "gradientAngle", "glassColor", "glassShine", "glassBorder", "fadeColor", "fadeDirection", "fadeWidth", "backgroundOpacity"].includes(key) && draft.backgroundType !== "none") {

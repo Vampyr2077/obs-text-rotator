@@ -147,8 +147,11 @@ const RotatorConfig = (() => {
     let nextNumber = 1;
     result.barProfiles = barProfiles.map(profile => {
       if (!profile || typeof profile.id !== "string" || !/^[a-z0-9-]+$/i.test(profile.id) ||
-          profileIds.has(profile.id) || typeof profile.name !== "string" || !profile.name.trim()) throw Error("Некорректный профиль полоски.");
+          profileIds.has(profile.id)) throw Error("Некорректный профиль полоски.");
       profileIds.add(profile.id);
+      const style = normalizeBarStyle(profile.style || {});
+      if (!includeProfiles) return { id: profile.id, style };
+      if (typeof profile.name !== "string" || !profile.name.trim()) throw Error("Некорректный профиль полоски.");
       const number = profile.number ?? nextNumber;
       if (!Number.isSafeInteger(number) || number < 1 || numbers.has(number)) throw Error("Некорректный номер полоски.");
       numbers.add(number); nextNumber = Math.max(nextNumber, number + 1);
@@ -157,7 +160,7 @@ const RotatorConfig = (() => {
       const file = goalId && profile.file === "data/goals/" + goalId + ".json" ? profile.file : "";
       const readKey = profile.readKey ?? "";
       if (typeof readKey !== "string" || (readKey && !/^[A-Za-z0-9_-]{43,128}$/.test(readKey))) throw Error("Некорректный ключ чтения полоски.");
-      return { id: profile.id, number, name: profile.name.trim(), file, goalId, readKey, style: normalizeBarStyle(profile.style || {}) };
+      return { id: profile.id, number, name: profile.name.trim(), file, goalId, readKey, style };
     });
     result.nextBarNumber = Number.isSafeInteger(raw.nextBarNumber) ? Math.max(nextNumber, raw.nextBarNumber) : nextNumber;
     if (result.barProfiles.length) Object.assign(result, result.barProfiles[0].style);
@@ -239,6 +242,18 @@ const RotatorConfig = (() => {
     }
     return result;
   }
+  function applyPreset(current, settings) {
+    const styles = new Map(settings.barProfiles.map(profile => [profile.id, profile.style]));
+    const barProfiles = current.barProfiles.map(profile => {
+      const style = styles.get(profile.id);
+      if (!style) return profile;
+      return { ...profile, style: { ...style, barSyncSeconds: profile.style.barSyncSeconds } };
+    });
+    return normalize({
+      ...settings, barProfiles, nextBarNumber: current.nextBarNumber,
+      iconNames: { ...settings.iconNames, ...current.iconNames }, profiles: current.profiles
+    });
+  }
   function isIcon(file) {
     return typeof file === "string" && /^[^/\\]+\.(svg|png|webp|gif|webm)$/i.test(file);
   }
@@ -318,5 +333,5 @@ const RotatorConfig = (() => {
       musicPaddingX: config.paddingX, musicPaddingY: config.paddingY,
     };
   }
-  return { normalize, normalizeSettings: raw => normalize(raw, false), defaults: () => normalize(defaults), limits, seasonProfiles, resourceUsage, detachResource, isIcon, musicFontName, musicTextStyle, musicStyleFromRotator };
+  return { normalize, normalizeSettings: raw => normalize(raw, false), applyPreset, defaults: () => normalize(defaults), limits, seasonProfiles, resourceUsage, detachResource, isIcon, musicFontName, musicTextStyle, musicStyleFromRotator };
 })();

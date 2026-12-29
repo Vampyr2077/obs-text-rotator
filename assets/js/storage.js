@@ -2,24 +2,10 @@
 
 const folderKey = location.host + location.pathname;
 function rememberedFolder(handle) {
-  return new Promise((resolve, reject) => {
-    const open = indexedDB.open("rotator-directories", 1);
-    open.onupgradeneeded = () => open.result.createObjectStore("folders");
-    open.onerror = () => reject(open.error);
-    open.onsuccess = () => {
-      const db = open.result;
-      const tx = db.transaction("folders", handle ? "readwrite" : "readonly");
-      const store = tx.objectStore("folders");
-      const request = handle ? store.put(handle, folderKey) : store.get(folderKey);
-      tx.oncomplete = () => resolve(request.result);
-      tx.onabort = () => reject(tx.error);
-      db.close();
-    };
-  });
+  return storedEntry(folderKey, handle ?? undefined);
 }
 
-
-// Shared IndexedDB key/value storage used by DonationAlerts management keys.
+// The folder handle and DonationAlerts management keys share the same store.
 function storedEntry(key, value) {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open("rotator-directories", 1);
