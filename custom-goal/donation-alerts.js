@@ -106,7 +106,7 @@ async function getManagementKey(profileId) {
 async function connectRemoteGoal(profile, link) {
   const key = profile.readKey ? await getManagementKey(profile.id) : undefined;
   const result = await postGoalRequest("/goal-data", {
-    profileId: profile.id, goalId: link.goalId, token: link.token
+    profileId: profile.id, goalId: link.goalId, token: link.token, invite: DA_ACCESS_CODE
   }, key);
   const data = validateGoal(result.data);
   if (String(data.id) !== link.goalId) throw Error("Сервер вернул другой сбор.");

@@ -84,3 +84,21 @@ test("access token is reused and renewed only when DA rejects it", async t => {
   await requestGoal({ goalId: "7", token: "w" }, cache);
   assert.equal(logins, 2);
 });
+
+test("a new profile needs an invite code, an existing one does not", async t => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "da-")), "profiles.json");
+  const fetchGoal = async () => ({ id: 7, title: "Тест", currency: "RUB", raised_amount: 1, goal_amount: 100 });
+  const app = createApp({ file, fetchGoal, invites: ["code"] });
+  const server = http.createServer(app.handle);
+  await new Promise(done => server.listen(0, "127.0.0.1", done));
+  t.after(() => server.close());
+  const create = (invite, key) => fetch("http://127.0.0.1:" + server.address().port + "/goal-data", {
+    method: "POST", headers: key ? { Authorization: "Bearer " + key } : {},
+    body: JSON.stringify({ profileId: "a", goalId: "7", token: "secret", invite })
+  });
+  assert.equal((await create()).status, 403);
+  assert.equal((await create("wrong")).status, 403);
+  const created = await create("code");
+  assert.equal(created.status, 200);
+  assert.equal((await create(undefined, (await created.json()).manageKey)).status, 200);
+});

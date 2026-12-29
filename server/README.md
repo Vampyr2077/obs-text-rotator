@@ -36,5 +36,11 @@
 Токены DA лежат в `/var/lib/obs-da/profiles.json` (доступ только службе и root).
 Удаление после теста: `systemctl disable --now obs-da`.
 
-Сервер опрашивает DA не чаще раза в 10 секунд. Чтобы принимать только свои сборы, создайте
-`/etc/obs-da.env` со строкой `ALLOWED_GOALS=123,456` и выполните `systemctl restart obs-da`.
+Сервер опрашивает DA не чаще раза в 10 секунд. Чтобы посторонние не могли создавать полоски, задайте код приглашения:
+
+    echo "INVITE_CODES=$(openssl rand -hex 16)" > /etc/obs-da.env
+    chmod 600 /etc/obs-da.env
+    systemctl restart obs-da
+
+Тот же код впишите в `custom-goal/server-address.js` как `DA_INVITE`.
+Несколько кодов перечисляются через запятую.

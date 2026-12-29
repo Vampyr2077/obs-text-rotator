@@ -21,7 +21,7 @@ function fail(status, message) {
   return Object.assign(Error(message), { status });
 }
 
-function createApp({ file, fetchGoal, allowedGoals = [], now = Date.now, log = console.warn }) {
+function createApp({ file, fetchGoal, invites = [], now = Date.now, log = console.warn }) {
   const accessTokens = new Map(); // токен виджета -> токен доступа DA
   fetchGoal ??= goal => requestGoal(goal, accessTokens);
   let profiles = new Map();
@@ -60,16 +60,17 @@ function createApp({ file, fetchGoal, allowedGoals = [], now = Date.now, log = c
     return data;
   }
 
-  async function register(request, { profileId, goalId, token }) {
+  async function register(request, { profileId, goalId, token, invite }) {
     if (typeof goalId !== "string" || !/^[1-9]\d{0,19}$/.test(goalId) ||
         typeof token !== "string" || token.length > 512 || !validWidgetToken(token)) {
       throw fail(400, "Проверьте ссылку на виджет");
     }
-    if (allowedGoals.length && !allowedGoals.includes(goalId)) throw fail(403, "Этот сбор не разрешён на сервере");
     expire();
     const check = () => {
       const profile = profiles.get(profileId);
       if (profile && (profile.deleted || !allowed(request, profile.manageHash))) throw fail(403, "Нет доступа");
+      // Код нужен только новой полоске: у существующей уже есть ключ управления.
+      if (!profile && invites.length && !invites.includes(invite)) throw fail(403, "Неверный код приглашения");
       if (!profile && [...profiles.values()].filter(item => !item.deleted).length >= MAX_PROFILES) {
         throw fail(429, "Достигнут лимит профилей");
       }
@@ -211,8 +212,8 @@ function createApp({ file, fetchGoal, allowedGoals = [], now = Date.now, log = c
 if (require.main === module) {
   const directory = process.env.STATE_DIRECTORY || path.join(__dirname, "state");
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
-  const allowedGoals = (process.env.ALLOWED_GOALS ?? "").split(",").map(id => id.trim()).filter(Boolean);
-  const app = createApp({ file: path.join(directory, "profiles.json"), allowedGoals });
+  const invites = (process.env.INVITE_CODES ?? "").split(",").map(code => code.trim()).filter(Boolean);
+  const app = createApp({ file: path.join(directory, "profiles.json"), invites });
   const port = Number(process.env.PORT) || 38742;
   http.createServer(app.handle).listen(port, "127.0.0.1", () => console.log("DA API: 127.0.0.1:" + port));
   setInterval(app.tick, 1000);

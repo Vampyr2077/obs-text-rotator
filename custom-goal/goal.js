@@ -3,6 +3,7 @@
 // Адрес доверенного API. Пустая строка включает локальный режим.
 // Адрес сервера задаётся в custom-goal/server-address.js, которого нет в git.
 const DA_API_BASE = typeof DA_SERVER === "string" ? DA_SERVER : "";
+const DA_ACCESS_CODE = typeof DA_INVITE === "string" ? DA_INVITE : undefined;
 
 function goalApiUrl(route) {
   if (!DA_API_BASE) return route;

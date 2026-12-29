@@ -5,7 +5,7 @@ Wants=network-online.target
 
 [Service]
 ExecStart=/usr/bin/node --max-old-space-size=64 /opt/obs-da/server/da-server.cjs
-# Необязательно: ALLOWED_GOALS=123,456
+# Необязательно: INVITE_CODES=код1,код2
 EnvironmentFile=-/etc/obs-da.env
 DynamicUser=yes
 StateDirectory=obs-da
