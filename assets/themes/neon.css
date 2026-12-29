@@ -1,0 +1,36 @@
+:root{--size:20px;--ivory:#e8fbff}
+html,body{margin:0;height:100%;overflow:hidden;background:transparent}
+#chat{position:absolute;inset:auto 12px 14px;display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.msg{position:relative;max-width:100%;overflow-wrap:anywhere;animation:in .4s ease-out;transition:opacity .55s}.msg.out{opacity:0}
+.text img{height:1.4em;vertical-align:middle}.avatar,.wing,.role-mark{display:none}
+@keyframes in{from{opacity:0;transform:translateY(10px)}}
+#chat{color:var(--ivory);line-height:1.4}
+/* Тест: неоновый терминал. Ложится поверх любой темы */
+#chat { --size: 19px; --ivory: #e8fbff; gap: 16px; font-family: Consolas, monospace; counter-reset: line; }
+#chat .msg { --c: #37e6ff; margin: 0; padding: 10px 48px 12px 18px; background: #070b14e6; border: 0;
+  border-left: 4px solid var(--c); clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
+  animation: glitch .5s steps(5) both; counter-increment: line; }
+#chat .msg.broadcaster { --c: #ff2e88; }
+#chat .msg.moderator { --c: #39ff88; }
+#chat .msg.vip { --c: #c36bff; }
+#chat .msg.subscriber { --c: #ffd23e; }
+#chat .msg:nth-child(even) { margin-left: 24px; }
+#chat .msg::before { content: ""; position: absolute; inset: 0; width: auto; height: auto; clip-path: none; opacity: .18; pointer-events: none;
+  background: repeating-linear-gradient(transparent 0 3px, var(--c) 3px 4px); animation: scan 1.2s linear infinite; }
+#chat .msg::after { content: "#" counter(line, decimal-leading-zero); position: absolute; inset: auto 8px 4px auto;
+  width: auto; height: auto; background: none; clip-path: none; font-size: .65em; color: var(--c); opacity: .8; }
+#chat .identity { display: flex; margin: 0; }
+#chat .name { width: auto; height: auto; padding: 0; margin: 0; background: none; border: 0; transform: none;
+  font: 700 1em Consolas, monospace; color: var(--c); text-shadow: 0 0 8px var(--c); text-transform: uppercase; }
+#chat .display-name { display: inline; overflow: visible; }
+#chat .name::before { content: "> "; position: static; background: none; clip-path: none; width: auto; height: auto; }
+#chat .text { display: block; min-height: 0; margin: 4px 0 0; padding: 0; background: none; border: 0; box-shadow: none; }
+#chat .text::before, #chat .text::after { display: none; }
+#chat .text::selection { background: var(--c); }
+#chat .msg:last-child .text { border-right: 0; }
+#chat .msg:last-child .name::after { content: "_"; animation: blink .8s steps(1) infinite; }
+#chat .role-mark, #chat .wing { display: none; }
+@keyframes scan { to { background-position: 0 24px; } }
+@keyframes blink { 50% { opacity: 0; } }
+@keyframes glitch { 0% { opacity: 0; transform: translateX(-40px) skewX(20deg); }
+  40% { opacity: 1; transform: translateX(10px) skewX(-12deg); } 100% { transform: none; } }

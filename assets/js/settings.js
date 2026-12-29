@@ -11,6 +11,7 @@ let draft = structuredClone(saved);
 let selected = 0;
 let busy = false;
 let pendingGoalSync = false;
+let goalSyncBaseline; // профили, которые сервер мог получить до неудачной синхронизации
 let recovery = false;
 let resources = [];
 const removals = new Map();
@@ -757,7 +758,8 @@ $("save").onclick = async () => {
   let failed = false;
   try {
     const config = RotatorConfig.normalize(draft);
-    const previous = pendingGoalSync ? null : saved;
+    const retry = pendingGoalSync;
+    if (!retry) goalSyncBaseline = saved;
     const files = [...removals.values()];
     const html = files.filter(item => item.kind === "goalHtml");
     result = await project.save(config, files.filter(item => item.kind !== "goalHtml"));
@@ -769,7 +771,12 @@ $("save").onclick = async () => {
       for (const item of html) removals.set("goal-" + item.number + ".html", item);
     }
     pendingGoalSync = Boolean(DA_API_BASE);
-    const warning = await syncSavedGoals(config, html, previous);
+    const warning = await syncSavedGoals(config, html, goalSyncBaseline, retry).catch(error => {
+      const ids = new Set(config.barProfiles.map(profile => profile.id));
+      goalSyncBaseline = { barProfiles: [...config.barProfiles,
+        ...goalSyncBaseline.barProfiles.filter(profile => !ids.has(profile.id))] };
+      throw error;
+    });
     pendingGoalSync = false;
     removals.clear();
     if (warning) result = warning;

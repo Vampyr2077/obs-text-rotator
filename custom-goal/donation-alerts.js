@@ -2,7 +2,7 @@
 
 const DA_ORIGIN = "https://www.donationalerts.com";
 
-async function requestGoal({ goalId, token }) {
+async function requestGoal({ goalId, token }, cache = new Map()) {
   async function get(stage, path, headers = {}) {
     let response;
     try {
@@ -16,16 +16,28 @@ async function requestGoal({ goalId, token }) {
         : "Сервер не смог связаться с DonationAlerts.";
       throw Error(stage + " — " + reason);
     }
-    if (!response.ok) throw Error(stage + " — HTTP " + response.status + ".");
+    if (!response.ok) {
+      throw Object.assign(Error(stage + " — HTTP " + response.status + "."), { daStatus: response.status });
+    }
     try {
       return (await response.json()).data;
     } catch {
       throw Error(stage + " — ответ DA не удалось прочитать как JSON.");
     }
   }
-  const auth = await get("Авторизация", "token/widget?" + new URLSearchParams({ token }));
-  if (!auth?.token) throw Error("DonationAlerts не выдал токен доступа.");
-  const goal = await get("Чтение сбора", "donationgoal/" + goalId, { Authorization: "Bearer " + auth.token });
+  async function authorize() {
+    const auth = await get("Авторизация", "token/widget?" + new URLSearchParams({ token }));
+    if (!auth?.token) throw Error("DonationAlerts не выдал токен доступа.");
+    cache.set(token, auth.token);
+    return auth.token;
+  }
+  const read = bearer => get("Чтение сбора", "donationgoal/" + goalId, { Authorization: "Bearer " + bearer });
+  const cached = cache.get(token);
+  const goal = await read(cached ?? await authorize()).catch(async error => {
+    if (!cached || ![401, 403].includes(error.daStatus)) throw error;
+    cache.delete(token); // сохранённый токен доступа устарел
+    return read(await authorize());
+  });
   if (String(goal?.id) !== goalId) throw Error("DonationAlerts вернул другой ID сбора.");
   return {
     id: goal.id, title: goal.title, currency: goal.currency,
@@ -94,7 +106,7 @@ async function getManagementKey(profileId) {
 async function connectRemoteGoal(profile, link) {
   const key = profile.readKey ? await getManagementKey(profile.id) : undefined;
   const result = await postGoalRequest("/goal-data", {
-    profileId: profile.id, goalId: link.goalId, token: link.token
+    profileId: profile.id, goalId: link.goalId, token: link.token, invite: DA_ACCESS_CODE
   }, key);
   const data = validateGoal(result.data);
   if (String(data.id) !== link.goalId) throw Error("Сервер вернул другой сбор.");
@@ -112,7 +124,7 @@ async function syncRemoteGoal(profile, remove = false) {
   const key = await getManagementKey(profile.id);
   const payload = remove
     ? { profileId: profile.id, action: "delete" }
-    : { profileId: profile.id, action: "sync", seconds: profile.style.barSyncSeconds };
+    : { profileId: profile.id, action: "sync", seconds: profile.style.barSyncSeconds, goalId: profile.goalId };
   const result = await postGoalRequest("/goal-sync", payload, key);
   if (result.ok !== true) throw Error("Сервер не подтвердил изменение полоски.");
   if (remove) await storedEntry(goalKeyName(profile.id), null);

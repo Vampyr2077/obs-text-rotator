@@ -1,0 +1,23 @@
+@import url("https://fonts.googleapis.com/css2?family=Cormorant+SC:wght@700&family=Alegreya+Sans:wght@500&display=swap");
+:root{--size:20px;--ivory:#f4efe2}
+html,body{margin:0;height:100%;overflow:hidden;background:transparent}
+.identity>.avatar,.wing{display:none}
+#chat{position:absolute;inset:auto 12px 14px;display:flex;flex-direction:column;gap:22px;color:var(--ivory);font:500 var(--size)/1.4 "Alegreya Sans",sans-serif}
+.msg{position:relative;animation:in .45s ease-out;transition:opacity .55s;overflow-wrap:anywhere}.msg.out{opacity:0}
+.text img{height:1.4em;vertical-align:middle}
+@keyframes in{from{opacity:0;transform:translateY(14px)}}
+.broadcaster{--role:#e8627d}.moderator{--role:#6fd3bd}.vip{--role:#b79bff}.subscriber{--role:#8fb4ff}.viewer{--role:#dfe5ee}
+.identity{display:flex}
+.name{box-sizing:border-box;width:246px;height:44px;margin-bottom:-1px;padding:12px 26px 0 56px;background:url("frame-name.png") 0 0/100% 100%;font:700 18px/1.3 "Cormorant SC",serif;color:#f4e3b0;white-space:nowrap;overflow:hidden;position:relative}
+.name::before{content:"";position:absolute;left:21px;top:17px;width:14px;height:14px;background:var(--role);clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%)}
+.display-name{display:block;overflow:hidden;text-overflow:ellipsis}
+.text{position:relative;isolation:isolate;min-height:56px;padding:16px 26px 16px 82px;display:flex;flex-wrap:wrap;align-items:center;gap:0 .2em;white-space:pre-wrap}
+.text::before{content:"";position:absolute;inset:0;z-index:-1;opacity:.94;border-style:solid;border-width:25px 30px 25px 65px;border-image:url("frame-box.png") 50 60 50 130 fill}
+.text::after{content:"";position:absolute;left:47px;top:calc(50% - 8px);width:14px;height:16px;background:url("frame-diamond.png") 0 0/100% 100%}
+.role-mark{position:absolute;right:6px;top:-8px;width:54px;height:54px;background:center/contain no-repeat;filter:drop-shadow(0 1px 2px #000a)}
+.role-mark svg{display:none}
+.broadcaster .role-mark{background-image:url("item-broadcaster.svg")}
+.moderator .role-mark{background-image:url("item-moderator.svg")}
+.vip .role-mark{background-image:url("item-vip.svg")}
+.subscriber .role-mark{background-image:url("item-subscriber.svg")}
+.viewer .role-mark{background-image:url("item-viewer.svg")}

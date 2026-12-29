@@ -150,7 +150,7 @@ $("createGoalForm").onsubmit = async event => {
 $("downloadGoal").onclick = () => {
   const profile = activeProfile();
   const html = '<!doctype html><html lang="ru" data-profile="' + profile.id +
-    '"><meta charset="utf-8"><title>Сбор донатов</title><script defer src="assets/js/config.js"></script><script defer src="custom-goal/goal.js"></script><script defer src="custom-goal/overlay.js"></script><body></body></html>';
+    '"><meta charset="utf-8"><title>Сбор донатов</title><script defer src="assets/js/config.js"></script><script defer src="custom-goal/server-address.js"></script><script defer src="custom-goal/goal.js"></script><script defer src="custom-goal/overlay.js"></script><body></body></html>';
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([html], { type: "text/html" }));
   link.download = goalFilename(profile);

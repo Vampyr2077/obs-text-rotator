@@ -23,7 +23,7 @@ function client(fetch, storage = new Map(), address = base) {
     }
   });
   for (const file of ["assets/js/config.js", "custom-goal/goal.js", "custom-goal/donation-alerts.js", "custom-goal/preview.js"]) {
-    const source = read(file).replace('const DA_API_BASE = "";', 'const DA_API_BASE = "' + address + '";');
+    const source = read(file).replace(/const DA_API_BASE = [^\n]*;/, 'const DA_API_BASE = "' + address + '";');
     vm.runInContext(source, context);
   }
   return context;
@@ -58,7 +58,7 @@ test("local editor and OBS use separate keys for two independent profiles", asyn
   assert.ok(!requests.some(request => request.url.includes("test-widget-token")));
   const reopened = client(fetch, storage);
   await reopened.syncSavedGoals(config);
-  assert.deepEqual(requests[2].body, { profileId: "one", action: "sync", seconds: 5 });
+  assert.deepEqual(requests[2].body, { profileId: "one", action: "sync", seconds: 5, goalId: "123" });
   assert.equal(requests[2].headers.Authorization, "Bearer " + "m".repeat(43) + "one");
   assert.equal(requests[3].body.profileId, "two");
   const obs = client(fetch);
@@ -89,4 +89,36 @@ test("remote client rejects insecure addresses and invalid access keys", async (
   const storage = new Map();
   await assert.rejects(client(fetch, storage).connectRemoteGoal({ id: "one" }, link), /ключ/);
   assert.equal(storage.size, 0);
+});
+
+function syncFixture(broken) {
+  const calls = [];
+  const fetch = async (url, options) => {
+    const body = JSON.parse(options.body);
+    calls.push(body.action + ":" + body.profileId);
+    if (broken.has(body.profileId)) return Response.json({}, { status: 503 });
+    return Response.json({ ok: true });
+  };
+  const storage = new Map(["a", "b", "c"].map(id => ["da-management:" + base + ":" + id, "m".repeat(43)]));
+  const profile = id => ({ id, goalId: "1", readKey: "r".repeat(43), style: { barSyncSeconds: 5 } });
+  return { calls, editor: client(fetch, storage), profile };
+}
+
+test("one failing profile does not block other syncs and deletions", async () => {
+  const { calls, editor, profile } = syncFixture(new Set(["a"]));
+  await assert.rejects(editor.syncSavedGoals(
+    { barProfiles: [profile("a"), profile("b")] }, [{ id: "c", remote: true }], { barProfiles: [] }), /503/);
+  assert.deepEqual(calls, ["sync:a", "sync:b", "delete:c"]);
+});
+
+test("retry resyncs every profile and does not repeat a confirmed deletion", async () => {
+  const broken = new Set(["a"]);
+  const { calls, editor, profile } = syncFixture(broken);
+  const config = { barProfiles: [profile("a"), profile("b")] };
+  const removed = [{ id: "c", remote: true }];
+  await assert.rejects(editor.syncSavedGoals(config, removed, { barProfiles: [] }));
+  broken.clear();
+  calls.length = 0;
+  await editor.syncSavedGoals(config, removed, config, true);
+  assert.deepEqual(calls, ["sync:a", "sync:b"]);
 });

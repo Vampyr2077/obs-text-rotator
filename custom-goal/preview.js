@@ -2,6 +2,8 @@
 
 let previewGoal;
 let readProfileGoal;
+// Подтверждённые сервером удаления: их ключи уже стёрты, повторять запрос нельзя.
+const deletedGoals = new Set();
 
 function readGoalLink(input) {
   input.setCustomValidity("");
@@ -36,23 +38,26 @@ function rememberGoalLink(profile, link) {
   }
 }
 
-async function syncSavedGoals(config, removed = [], previous) {
+async function syncSavedGoals(config, removed = [], previous, retry = false) {
   if (DA_API_BASE) {
     const active = new Set(config.barProfiles.filter(profile => profile.readKey).map(profile => profile.id));
     const deleted = new Set(removed.filter(profile => profile.remote).map(profile => profile.id));
     for (const profile of previous?.barProfiles ?? []) {
       if (profile.readKey && !active.has(profile.id)) deleted.add(profile.id);
     }
+    const errors = [];
     for (const profile of config.barProfiles) {
       const before = previous?.barProfiles.find(item => item.id === profile.id);
-      if (profile.readKey && (before?.readKey !== profile.readKey || before.goalId !== profile.goalId ||
+      if (profile.readKey && (retry || before?.readKey !== profile.readKey || before.goalId !== profile.goalId ||
           before.style.barSyncSeconds !== profile.style.barSyncSeconds)) {
-        await syncRemoteGoal(profile);
+        await syncRemoteGoal(profile).catch(error => errors.push(error.message));
       }
     }
     for (const id of deleted) {
-      if (!active.has(id)) await syncRemoteGoal({ id }, true);
+      if (active.has(id) || deletedGoals.has(id)) continue;
+      await syncRemoteGoal({ id }, true).then(() => deletedGoals.add(id), error => errors.push(error.message));
     }
+    if (errors.length) throw Error([...new Set(errors)].join(" "));
     return;
   }
   if (!DA_API_BASE && location.origin !== DA_EDITOR) {

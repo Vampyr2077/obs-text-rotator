@@ -1,0 +1,41 @@
+/* Silver Palace: бордовый, чернила, старое золото, холодное серебро; кружево и стежки */
+:root { --navy: #1e1218; --gold: #c2a06a; --ivory: #f3e9e4; --silver: #c6ced8; --ink: #121015; --size: 20px; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+#chat { position: absolute; inset: auto 30px 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 18px;
+  font: var(--size)/1.3 "Cormorant Garamond", "PT Serif", Georgia, serif; color: var(--ivory); }
+.msg { --edge: var(--gold); position: relative; max-width: 100%; min-width: 11em; animation: in .45s cubic-bezier(.2,.8,.2,1) both; transition: opacity .55s; }
+.msg.out { opacity: 0; }
+.moderator, .viewer { --edge: var(--silver); }
+.identity { position: relative; z-index: 2; margin-left: 12px; }
+.name { display: inline-flex; align-items: center; gap: .4em; padding: .12em .9em .16em; background: var(--ink); color: var(--edge);
+  border: 1.5px solid var(--edge); border-radius: 12px 12px 12px 3px; transform: rotate(-1.5deg); font-weight: 700; }
+.avatar { display: none; width: 1.25em; height: 1.25em; margin-left: -.55em; border-radius: 50%; overflow: hidden; }
+.avatar.has-image { display: block; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.identity { display: flex; }
+.identity > .avatar { align-self: center; margin: 0 4px 0 0; }
+.text { position: relative; margin-top: -.55em; padding: 1em 1.4em .8em 1em; background: var(--navy); font-weight: 600;
+  border: 2px solid var(--edge); border-radius: 18px; box-shadow: 0 0 0 3px var(--ink), 0 6px 14px rgba(0,0,0,.4); overflow-wrap: anywhere; }
+.text::before { content: ""; position: absolute; inset: 5px; border: 1px dashed color-mix(in srgb, var(--edge) 65%, transparent); border-radius: 12px; pointer-events: none; }
+/* кружевная кайма */
+.text::after { content: ""; position: absolute; left: 18px; right: 18px; bottom: -11px; height: 6px;
+  background: radial-gradient(circle at 50% 0, var(--edge) 5px, transparent 5.6px) 0 0 / 12px 6px; background-repeat: round no-repeat; }
+.text img { height: 1.4em; vertical-align: middle; position: relative; }
+.role-mark { position: absolute; z-index: 3; right: -12px; top: -2px; width: 1.8em; height: 1.8em; display: grid; place-items: center;
+  background: var(--ink); border: 1.5px solid var(--edge); border-radius: 50%; color: var(--edge); transform: rotate(8deg); }
+.role-mark svg { width: 68%; height: 68%; fill: currentColor; }
+/* крылья летучей мыши только у хозяина канала */
+.broadcaster .text { background: color-mix(in srgb, var(--navy), var(--ink) 45%); }
+.wing { position: absolute; top: 45%; width: 30px; height: 26px; fill: var(--ink); stroke: var(--edge); stroke-width: 1.2; }
+.wing.l { left: -27px; }
+.wing.r { right: -27px; transform: scaleX(-1); }
+@keyframes in { from { opacity: 0; transform: translateX(-30px); } }
+@media (prefers-reduced-motion: reduce) { .msg { animation: none; } }
+/* Оттенок закреплён за ником; цвет фона из настроек подмешивается в каждый. */
+.tone0 { --tone: #5a1830; }
+.tone1 { --tone: #1d3552; }
+.tone2 { --tone: #3d2358; }
+.tone3 { --tone: #164238; }
+.tone4 { --tone: #57401c; }
+.msg .text { background: color-mix(in srgb, var(--tone) 65%, var(--navy)); }
+.msg.broadcaster .text { background: color-mix(in srgb, var(--navy), var(--ink) 45%); }
