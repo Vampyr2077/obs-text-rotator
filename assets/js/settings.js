@@ -496,7 +496,7 @@ for (const input of controls) {
   const key = input.dataset.key;
   if (input.type === "number") {
     [input.min, input.max] = RotatorConfig.limits[key];
-    input.step = /^(width|height|music(Sync|Pause)Seconds)$/.test(key) ? "1" : "any";
+    input.step = /^(width|height|music(Sync|Pause)Seconds|bar(Width|Height|Radius|Glow|SyncSeconds))$/.test(key) ? "1" : "any";
     input.required = true;
   }
   const commitControl = () => {
@@ -518,6 +518,7 @@ for (const input of controls) {
           for (const field of backgroundFields) draft[field] = defaults[field];
         }
         for (const control of controls) {
+          if (control.dataset.key.startsWith("bar")) continue;
           const value = draft[control.dataset.key];
           if (value == null) continue;
           if (control.type === "checkbox") control.checked = value;
@@ -538,6 +539,7 @@ for (const input of controls) {
         if (Object.hasOwn(preset, field)) draft[field] = preset[field];
       }
       for (const control of controls) {
+        if (control.dataset.key.startsWith("bar")) continue;
         const value = draft[control.dataset.key];
         if (value == null) continue;
         if (control.type === "checkbox") control.checked = value;

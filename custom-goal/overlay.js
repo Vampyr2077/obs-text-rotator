@@ -36,20 +36,18 @@ async function refreshStyle() {
       goalFile = null;
       return;
     }
-    let exportedStyle = null;
-    try {
-      const encodedStyle = document.documentElement.dataset.style;
-      if (encodedStyle) exportedStyle = JSON.parse(decodeURIComponent(escape(atob(encodedStyle))));
-    } catch (error) {
-      console.warn("Не удалось прочитать оформление из HTML", error);
-    }
-    const appearance = { ...profile.style, ...(exportedStyle || {}), titleFont: config.titleFont, fontRevision: config.fontRevision };
+    const appearance = { ...profile.style, titleFont: config.titleFont, fontRevision: config.fontRevision };
     const source = DA_API_BASE ? profile.id + ":" + profile.goalId : profile.file;
     if (goalFile !== source) {
       overlay.replaceChildren();
       currentConfig = null;
     }
-    const nextGoal = await loadProfileGoal(profile);
+    // Keep the last known amount while the server is temporarily unreachable.
+    const nextGoal = await loadProfileGoal(profile).catch(error => {
+      if (goalFile !== source || !goal) throw error;
+      console.warn("Не удалось обновить сумму сбора", error);
+      return goal;
+    });
     const layout = JSON.stringify([source, appearance]);
     const signature = JSON.stringify([layout, nextGoal]);
     if (signature === currentConfig) return;
@@ -75,14 +73,11 @@ function draw(config) {
   const font = config.barEmbedFont && config.titleFont
     ? { url: "data/fonts/" + encodeURIComponent(config.titleFont) + "?v=" + config.fontRevision }
     : null;
-  // The downloaded goal HTML carries the selected SVG assets inline. This avoids
-  // resolving data/svg relative to the download location in OBS Browser Source.
-  const embeddedSvg = document.documentElement.dataset.svg;
-  const embeddedOutline = document.documentElement.dataset.outline;
+  const svgUrl = name => "data/svg/" + encodeURIComponent(name) + "?v=" + config.fontRevision;
   const svg = config.barShape === "svg" && config.barSvg
-    ? (embeddedSvg ? "data:image/svg+xml;base64," + embeddedSvg : "data/svg/" + encodeURIComponent(config.barSvg) + "?v=4") : null;
+    ? svgUrl(config.barSvg) : null;
   const outline = config.barOutlineFile
-    ? (embeddedOutline ? "data:image/svg+xml;base64," + embeddedOutline : "data/svg/" + encodeURIComponent(config.barOutlineFile)) : null;
+    ? svgUrl(config.barOutlineFile) : null;
   style.textContent = BAR_BASE_CSS + goalCss(config, font, svg, outline);
   overlay.innerHTML = goalMarkup(config, goal, goal.raised_amount);
   fit();

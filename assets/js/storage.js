@@ -142,7 +142,7 @@ class ProjectFolder {
       for (const { kind, file } of removals) {
         try {
           if (kind === "goals") {
-            if (!/^[1-9]\\d*\\.json$/.test(file.name)) throw Error();
+            if (!/^[1-9]\d*\.json$/.test(file.name)) throw Error();
             if (config.barProfiles.some(profile => profile.file === "data/goals/" + file.name)) {
               warnings.push("Файл сбора используется другой полоской и сохранён.");
               continue;

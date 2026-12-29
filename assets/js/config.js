@@ -132,9 +132,12 @@ const RotatorConfig = (() => {
         style[key] = value;
       }
       if (style.barPatternOutline && !/^#[0-9a-f]{6}$/i.test(style.barPatternOutline)) throw Error("Некорректный цвет контура узоров.");
-      if (!/^[^/\\\\]+\\.svg$/i.test(style.barSvg)) style.barSvg = "";
+      if (!/^[^/\\]+\.svg$/i.test(style.barSvg)) style.barSvg = "";
+      style.barSvg = style.barSvg.replace(/^(bullet|vandal|revolver)-outline\.svg$/, "$1-engraved.svg");
+      const outline = style.barSvg.replace(/-engraved\.svg$/, "-outline.svg");
+      if (outline === style.barSvg || style.barOutlineFile !== outline) style.barOutlineFile = "";
       for (const key of ["barTrackSel", "barFillSel", "barTextSel", "barFontFamily"]) {
-        if (style[key].length > 200 || /[{};<>\\\\]/.test(style[key])) throw Error("Недопустимые символы в поле " + key);
+        if (style[key].length > 200 || /[{};<>\\]/.test(style[key])) throw Error("Недопустимые символы в поле " + key);
       }
       return style;
     };
