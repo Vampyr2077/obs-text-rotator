@@ -53,6 +53,7 @@ function updateStatus() {
   const changed = dirty();
   $("undo").disabled = !changed || busy;
   $("save").disabled = busy || !project || (!changed && !recovery);
+  $("save").title = project ? "" : "Сначала подключите папку data";
   $("scan").disabled = busy || !project;
   for (const button of downloadButtons) {
     button.disabled = busy || !project;
@@ -734,28 +735,35 @@ $("scan").onclick = () => {
   scanResources().catch(error => message("Не удалось обновить ресурсы: " + error.message, true));
 };
 
-$("save").onclick = async () => {
-  const profileInputs = draft.barProfiles.length ? [$("goalProfileName"), $("goalWidgetUrl")] : [];
-  const invalid = [...controls, ...profileInputs, $("durationSeconds"), $("iconGap")].find(input => !input.validity.valid);
-  if (invalid) {
-    openTab(invalid.closest("section").id);
-    const advanced = invalid.closest("details");
-    if (advanced) advanced.open = true;
-    invalid.reportValidity();
-    return;
+function showSaveError(input) {
+  const section = input.closest("section");
+  if (section) openTab(section.id);
+  for (let parent = input.parentElement; parent && parent !== section; parent = parent.parentElement) {
+    if (parent.tagName === "DETAILS") parent.open = true;
   }
+  const name = input.getAttribute("aria-label") || input.closest("label")?.textContent.trim() || input.dataset.key;
+  message(`Не удалось сохранить. ${name} — ${input.validationMessage}`, true);
+  input.reportValidity();
+}
+
+$("save").onclick = async () => {
+  const hasProfiles = draft.barProfiles.length > 0;
+  const settingsInputs = hasProfiles ? controls : controls.filter(input => !input.dataset.key.startsWith("bar"));
+  const profileInputs = hasProfiles ? [$("goalProfileName"), $("goalWidgetUrl")] : [];
+  const invalid = [...settingsInputs, ...profileInputs, $("durationSeconds"), $("iconGap")].find(input => !input.validity.valid);
+  if (invalid) return showSaveError(invalid);
   const problem = draft.items.findIndex(item => item.durationSeconds !== null &&
     (!Number.isFinite(item.durationSeconds) || item.durationSeconds < 1 || item.durationSeconds > 3600));
   if (problem >= 0) {
     openTab("messages");
     selectItem(problem);
-    $("durationSeconds").closest("details").open = true;
-    $("durationSeconds").reportValidity();
-    return;
+    return showSaveError($("durationSeconds"));
   }
   lockEditor(true);
+  message("Сохраняю настройки…");
   let result;
   let failed = false;
+  let written = false;
   try {
     const config = RotatorConfig.normalize(draft);
     const retry = pendingGoalSync;
@@ -763,14 +771,16 @@ $("save").onclick = async () => {
     const files = [...removals.values()];
     const html = files.filter(item => item.kind === "goalHtml");
     result = await project.save(config, files.filter(item => item.kind !== "goalHtml"));
+    written = true;
     saved = config;
-    if (config.barProfiles.length) Object.assign(draft, config.barProfiles[0].style);
+    draft = structuredClone(config);
     recovery = false;
     if (files.length) {
       removals.clear();
       for (const item of html) removals.set("goal-" + item.number + ".html", item);
     }
     pendingGoalSync = Boolean(DA_API_BASE);
+    if (pendingGoalSync) message("Настройки сохранены. Проверяю синхронизацию с сервером…");
     const warning = await syncSavedGoals(config, html, goalSyncBaseline, retry).catch(error => {
       const ids = new Set(config.barProfiles.map(profile => profile.id));
       goalSyncBaseline = { barProfiles: [...config.barProfiles,
@@ -787,14 +797,16 @@ $("save").onclick = async () => {
     failed = Boolean(result);
   } catch (error) {
     failed = true;
-    result = error.message;
+    result = written && pendingGoalSync
+      ? "Настройки сохранены локально. Ошибка синхронизации — " + error.message
+      : error.message;
     if (error.name === "NotAllowedError") {
       $("setup").hidden = false;
       $("reconnect").hidden = false;
     }
   } finally {
     lockEditor(false);
-    if (result) message(result, failed);
+    message(result || "Настройки сохранены.", failed);
   }
 };
 
