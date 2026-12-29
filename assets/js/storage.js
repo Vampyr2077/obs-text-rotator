@@ -2,15 +2,22 @@
 
 const folderKey = location.host + location.pathname;
 function rememberedFolder(handle) {
+  return storedEntry(folderKey, handle);
+}
+
+function storedEntry(key, value) {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open("rotator-directories", 1);
     open.onupgradeneeded = () => open.result.createObjectStore("folders");
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const db = open.result;
-      const tx = db.transaction("folders", handle ? "readwrite" : "readonly");
+      const tx = db.transaction("folders", value === undefined ? "readonly" : "readwrite");
       const store = tx.objectStore("folders");
-      const request = handle ? store.put(handle, folderKey) : store.get(folderKey);
+      let request;
+      if (value === undefined) request = store.get(key);
+      else if (value === null) request = store.delete(key);
+      else request = store.put(value, key);
       tx.oncomplete = () => resolve(request.result);
       tx.onabort = () => reject(tx.error);
       db.close();
@@ -45,7 +52,7 @@ class ProjectFolder {
     if (this.handle.name !== "data" || marker.trim() !== "obs-text-rotator-v1") {
       throw Error("Выберите папку data рядом с settings.html. В ней должен быть файл .rotator.");
     }
-    for (const name of ["fonts", "icons", "backups"]) {
+    for (const name of ["fonts", "icons", "svg", "backups", "goals"]) {
       this[name] = await this.handle.getDirectoryHandle(name, { create: true });
     }
     return this.lock(async () => {
@@ -63,10 +70,13 @@ class ProjectFolder {
       try {
         const config = JSON.parse(this.original);
         if (config?.musicSyncSeconds == null || config?.musicPauseSeconds == null) {
-          const legacy = await readFile(this.handle, "music-settings.json").then(JSON.parse).catch(() => null);
+          const legacy = await readFile(this.handle, "music-settings.json")
+            .then(JSON.parse).catch(() => null);
           for (const [key, value] of [["musicSyncSeconds", legacy?.syncSeconds], ["musicPauseSeconds", legacy?.pauseSeconds]]) {
             const [min, max] = RotatorConfig.limits[key];
-            if (config?.[key] == null && Number.isInteger(value) && value >= min && value <= max) config[key] = value;
+            if (config?.[key] == null && Number.isInteger(value) && value >= min && value <= max) {
+              config[key] = value;
+            }
           }
         }
         return RotatorConfig.normalize(config);
@@ -119,8 +129,16 @@ class ProjectFolder {
       // Only remove files after a successful config write, under the same editor lock.
       for (const { kind, file } of removals) {
         try {
-          if (kind !== "fonts" && kind !== "icons") throw Error();
-          if (RotatorConfig.resourceUsage(config, kind, file.name).length) throw Error();
+          if (kind === "goals") {
+            if (!/^[1-9]\d*\.json$/.test(file.name)) throw Error();
+            if (config.barProfiles.some(profile => profile.file === "data/goals/" + file.name)) {
+              warnings.push("Файл сбора используется другой полоской и сохранён.");
+              continue;
+            }
+          } else {
+            if (kind !== "fonts" && kind !== "icons") throw Error();
+            if (RotatorConfig.resourceUsage(config, kind, file.name).length) throw Error();
+          }
           const current = await (await this[kind].getFileHandle(file.name)).getFile();
           if (current.size !== file.size || current.lastModified !== file.lastModified) {
             warnings.push("Файл «" + file.name + "» изменился. Он оставлен на диске.");

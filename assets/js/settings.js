@@ -10,23 +10,25 @@ let saved = RotatorConfig.defaults();
 let draft = structuredClone(saved);
 let selected = 0;
 let busy = false;
+let pendingGoalSync = false;
+let goalSyncBaseline; // профили, которые сервер мог получить до неудачной синхронизации
 let recovery = false;
-let selectedPresetId = "";
 let resources = [];
 const removals = new Map();
-let fontFiles = new Map();
-let iconURLs = new Map();
-window.rotatorIconURLs = iconURLs;
+const pending = (kind, name) => removals.has(kind + "/" + name);
+const iconURLs = new Map();
+const iconFiles = new Map();
+const downloadButtons = document.querySelectorAll("[data-download]");
+const musicTransition = new MusicTransition($("musicPreview"));
+[$("iconGap").min, $("iconGap").max] = RotatorConfig.limits.iconGap;
 
 const preview = new Rotator($("preview"), item => {
-  const index = draft.items.indexOf(item);
-  $("position").textContent = index < 0 ? "Нет надписей" : (index + 1) + " / " + draft.items.length;
+  $("position").textContent = item ? (preview.index + 1) + " / " + preview.queue.length : "Нет надписей";
   $("play").classList.toggle("playing", preview.playing);
   $("play").setAttribute("aria-label", preview.playing ? "Пауза" : "Запустить ротацию");
   showWarning();
-});
-
-const musicTransition = new MusicTransition($("musicPreview"));
+}, name => iconURLs.get(name));
+$("preview").addEventListener("iconfit", showWarning);
 
 function showWarning() {
   $("warning").textContent = $("preview").dataset.clipped === "true"
@@ -44,35 +46,7 @@ function message(text, error = false) {
 }
 
 function dirty() {
-  return removals.size > 0 || JSON.stringify(saved) !== JSON.stringify(draft);
-}
-
-function syncBackgroundControls() {
-  const seasonal = draft.seasonProfile !== "none";
-  const custom = !seasonal || draft.seasonBackgroundCustom;
-  const seasonNames = { winter: "зимний", spring: "весенний", summer: "летний", autumn: "осенний" };
-  field("seasonBackgroundCustom").checked = draft.seasonBackgroundCustom;
-  $("seasonBackgroundOverride").hidden = !seasonal;
-  $("seasonBackgroundNote").hidden = !seasonal || custom;
-  $("seasonBackgroundNote").textContent = `Используется фон ${seasonNames[draft.seasonProfile] || "сезонного"} профиля. Включите настройку, чтобы изменить его.`;
-  $("backgroundTypeRow").hidden = !custom;
-  const type = draft.backgroundType;
-  $("backgroundSettings").hidden = !custom || type === "none";
-  for (const group of document.querySelectorAll("[data-background]")) group.hidden = !custom || group.dataset.background !== type;
-  const opacity = $("backgroundAlpha");
-  opacity.value = draft.backgroundOpacity;
-  opacity.disabled = !custom || type === "none";
-  opacity.nextElementSibling.textContent = draft.backgroundOpacity + "%";
-  field("backgroundOpacity").value = draft.backgroundOpacity;
-}
-
-function syncRangeOutputs() {
-  const suffix = { gradientAngle: "°", glassShine: "%", glassBorder: "%", fadeWidth: "%", backgroundOpacity: "%", idleMotionSpeed: "%", idleMotionIntensity: "%" };
-  for (const input of controls) {
-    if (input.type !== "range") continue;
-    const output = input.nextElementSibling;
-    if (output?.tagName === "OUTPUT") output.textContent = input.value + (suffix[input.dataset.key] || "");
-  }
+  return pendingGoalSync || removals.size > 0 || JSON.stringify(saved) !== JSON.stringify(draft);
 }
 
 function updateStatus() {
@@ -80,8 +54,10 @@ function updateStatus() {
   $("undo").disabled = !changed || busy;
   $("save").disabled = busy || !project || (!changed && !recovery);
   $("scan").disabled = busy || !project;
-  $("pendingResources").hidden = !removals.size;
-  $("pendingResources").textContent = removals.size ? "К удалению при сохранении — " + [...removals.keys()].join(", ") : "";
+  for (const button of downloadButtons) {
+    button.disabled = busy || !project;
+    button.title = project ? "" : "Сначала подключите папку data";
+  }
   if (recovery) message("Не удалось прочитать config.json. Восстановите копию или сохраните текущие настройки.", true);
   else if (removals.size) message("Файлов к удалению при сохранении · " + removals.size);
   else if (changed) message(project ? "Есть несохранённые изменения" : "Черновик · подключите папку для сохранения");
@@ -91,7 +67,6 @@ function updateStatus() {
 function updateMusicPreviewFont() {
   const name = RotatorConfig.musicFontName(draft);
   const select = field("musicFont");
-  if (!select) return;
   select.disabled = !draft.separateMusicFont;
   select.value = name;
   const family = loadedFonts.get(name);
@@ -99,121 +74,75 @@ function updateMusicPreviewFont() {
   fitMusicCaption($("musicPreview"));
 }
 
-function refreshMusicPreview() {
-  updateMusicPreviewFont();
-  paintMusicCaption($("musicPreview"), draft);
+function showMusicStyleFields(values) {
+  for (const [key, value] of Object.entries(values)) {
+    const input = field(key);
+    if (input.type === "checkbox") input.checked = value;
+    else input.value = value;
+    const swatch = input.nextElementSibling;
+    if (input.type === "color" && swatch?.classList.contains("color-swatch")) {
+      swatch.style.setProperty("--swatch", value);
+      swatch.textContent = value;
+    }
+  }
 }
-
-$("copyChatStyle").onclick = () => {
-  // Тот же расчёт, что у музыки: учитывает сезонную палитру.
-  const style = RotatorConfig.musicStyleFromRotator(draft);
-  Object.assign(draft, {
-    chatTheme: "simple", chatFont: draft.titleFont, chatSeason: style.musicSeasonProfile,
-    chatBackgroundColor: style.musicBackgroundColor, chatTextColor: style.musicTextColor, chatAccentColor: style.musicTextColor,
-    chatRadius: Math.min(60, draft.cornerRadius), chatOpacity: style.musicBackgroundType === "none" ? 0 : style.musicBackgroundOpacity
-  });
-  for (const input of document.querySelectorAll('[data-key^="chat"]')) input.value = draft[input.dataset.key];
-  refreshAllColors();
-  updatePreview();
-};
 
 $("copyMusicStyle").onclick = () => {
   const appearance = RotatorConfig.musicStyleFromRotator(draft);
   Object.assign(draft, appearance);
-  for (const [key, value] of Object.entries(appearance)) {
-    const input = field(key);
-    if (!input) continue;
-    if (input.type === "checkbox") input.checked = value;
-    else input.value = value;
-  }
-  refreshAllColors();
+  showMusicStyleFields(appearance);
   updatePreview();
 };
 
 $("previewMusicTransition").onclick = () => {
   musicTransition.show(musicTransition.target, draft, { replay: true });
 };
+
 window.addEventListener("resize", () => fitMusicCaption($("musicPreview")));
 
-let musicTimer;
-let musicRead = 0;
-async function refreshMusic() {
-  clearTimeout(musicTimer);
-  const read = ++musicRead;
-  if ($("music").hidden) return;
-  let state;
-  let status = "Подключите папку data, чтобы проверить трекер.";
-  if (project) {
-    try {
-      state = JSON.parse(await readFile(project.handle, "now-playing.json"));
-      if (!Number.isFinite(state?.updatedAt)) throw new Error("Missing timestamp");
-      const age = Date.now() - state.updatedAt;
-      if (age < 0 || age >= 5000) status = "Трекер не обновляет данные.";
-      else if (state.status === "Playing") status = "Идёт воспроизведение.";
-      else if (state.status === "Paused") status = "На паузе.";
-      else status = "Трекер работает. Воспроизведение остановлено.";
-    } catch (error) {
-      status = error.name === "NotFoundError"
-        ? "Трекер ещё не передал данные."
-        : "Не удалось прочитать данные трекера.";
-    }
-  }
-  if (read !== musicRead) return;
-  const age = Date.now() - state?.updatedAt;
-  const track = age >= 0 && age < 5000 && typeof state?.title === "string" && state.title.trim()
-    ? [state.artist, state.title].filter(value => typeof value === "string" && value.trim()).join(" — ")
-    : "";
-  $("musicStatus").textContent = status;
-  $("musicTrack").textContent = track;
-  musicTransition.show(track || "Исполнитель — Название трека", draft);
-  $("musicUpdated").textContent = Number.isFinite(state?.updatedAt)
-    ? "Последнее обновление: " + new Date(state.updatedAt).toLocaleTimeString("ru-RU")
-    : "";
-  musicTimer = setTimeout(refreshMusic, 1000);
-}
-
-function updatePreview(index) {
-  syncBackgroundControls();
-  syncRangeOutputs();
-  const seasonalColors = draft.seasonProfile !== "none";
-  for (const key of ["textColor", "mutedColor", "accentColor", "iconColor"]) {
-    const input = field(key);
-    input.disabled = seasonalColors;
-    if (input.nextElementSibling?.classList.contains("color-swatch")) input.nextElementSibling.disabled = seasonalColors;
-  }
-  const wasPlaying = preview.playing;
-  const current = preview.queue?.[preview.index];
-  const currentSelection = current ? draft.items.findIndex(item => item.id === current.id) : -1;
-  // Hidden rows are skipped while playing (as in OBS), but stay visible while editing.
-  preview.start(draft, wasPlaying, index ?? (currentSelection >= 0 ? currentSelection : selected), !wasPlaying, false);
+function updatePreview(index = draft.items.indexOf(preview.queue?.[preview.index])) {
+  preview.start(draft, Boolean(preview.playing), index >= 0 ? index : selected, false);
   $("previewSize").textContent = `${draft.width} × ${draft.height} px`;
   $("obsResolution").textContent = `Для двукратного запаса по разрешению задайте в свойствах источника «Браузер» ${draft.width * 2} × ${draft.height * 2} px. Размер макета оставьте прежним.`;
-  const hasIcon = Boolean(draft.items[selected]?.icon);
-  $("iconGap").disabled = !hasIcon;
-  $("iconGap").placeholder = "Общий · " + draft.iconGap;
-  $("itemTint").hidden = !hasIcon;
-  $("itemSwatch").hidden = $("iconMode").value !== "custom";
-  $("defaultSwatch").hidden = draft.iconMode !== "custom";
+  field("paddingX").max = Math.floor((draft.width - 40) / 2);
+  field("paddingY").max = Math.floor((draft.height - 24) / 2);
   const multiple = preview.queue.length > 1;
   for (const id of ["play", "previous", "next"]) $(id).disabled = !multiple;
   field("direction").disabled = draft.animation !== "slide";
   field("motionDurationMs").disabled = field("animateFirst").disabled = draft.animation === "none";
-  const hasItemMotion = draft.items.some(item => item.idleMotion && item.idleMotion !== "none");
-  field("idleMotionSpeed").disabled = field("idleMotionIntensity").disabled = draft.idleMotion === "none" && !hasItemMotion;
-  field("subtitleFont").disabled = !draft.separateSubtitleFont;
-  refreshMusicPreview();
   field("musicDirection").disabled = draft.musicAnimation !== "slide";
   field("musicMotionDurationMs").disabled = field("musicAnimateFirst").disabled =
     $("previewMusicTransition").disabled = draft.musicAnimation === "none";
-  field("musicIdleMotionSpeed").disabled = field("musicIdleMotionIntensity").disabled = draft.musicIdleMotion === "none";
+  field("subtitleFont").disabled = !draft.separateSubtitleFont;
+  updateMusicPreviewFont();
   $("musicBackgroundOpacityField").hidden = draft.musicBackgroundType === "none";
   for (const group of $("musicBackgroundStyle").querySelectorAll("[data-music-background]")) {
     group.hidden = group.dataset.musicBackground !== draft.musicBackgroundType;
   }
+  paintMusicCaption($("musicPreview"), draft);
   $("durationSeconds").placeholder = "Общий · " + draft.intervalSeconds;
+  $("iconGap").placeholder = "Общий · " + draft.iconGap;
+  $("iconGap").disabled = !$("icon").value;
+  $("itemTint").hidden = !$("icon").value || /\.webm$/i.test($("icon").value);
+  $("itemSwatch").hidden = $("iconMode").value !== "custom";
+  $("defaultSwatch").hidden = draft.iconMode !== "custom";
+  $("backgroundSettings").hidden = !draft.backgroundEnabled;
+  for (const group of document.querySelectorAll("[data-background]")) {
+    group.hidden = group.dataset.background !== draft.backgroundType;
+  }
+  $("backgroundAlpha").value = draft.backgroundOpacity;
+  for (const slider of $("backgroundSettings").querySelectorAll('input[type="range"]')) {
+    slider.nextElementSibling.value = slider.value + (slider.dataset.key === "gradientAngle" ? "°" : "%");
+  }
   updateStatus();
   document.dispatchEvent(new Event("draftchanged"));
 }
+
+$("backgroundAlpha").oninput = event => {
+  const opacity = field("backgroundOpacity");
+  opacity.value = event.target.value;
+  opacity.dispatchEvent(new Event("input"));
+};
 
 function action(text, label, handler) {
   const button = document.createElement("button");
@@ -224,101 +153,6 @@ function action(text, label, handler) {
   button.onclick = handler;
   return button;
 }
-
-function syncPresetButtons() {
-  const selectedPreset = draft.profiles.find(profile => profile.id === selectedPresetId);
-  $("profileSelect").disabled = busy;
-  $("presetName").disabled = busy;
-  $("presetSave").disabled = busy;
-  $("presetUpdate").disabled = busy || !selectedPreset;
-  $("presetDelete").disabled = busy || !selectedPreset;
-}
-
-function renderPresets() {
-  const select = $("profileSelect");
-  select.replaceChildren(new Option("Сохранённая конфигурация", ""));
-  for (const profile of draft.profiles) select.add(new Option(profile.name, profile.id));
-  select.value = selectedPresetId;
-  const active = draft.profiles.find(profile => profile.id === selectedPresetId);
-  $("presetName").value = active?.name || "";
-  syncPresetButtons();
-}
-
-function presetSettings() {
-  try {
-    return RotatorConfig.normalizeSettings(structuredClone(draft));
-  } catch (error) {
-    $("presetStatus").textContent = error.message;
-    return null;
-  }
-}
-
-function validPresetName(name, excludeId = "") {
-  const clean = name.trim();
-  if (!clean || clean.length > 40) return "Укажите название пресета длиной до 40 символов.";
-  if (draft.profiles.some(profile => profile.id !== excludeId && profile.name.toLocaleLowerCase("ru") === clean.toLocaleLowerCase("ru"))) {
-    return "Пресет с таким названием уже существует.";
-  }
-  return "";
-}
-
-$("profileSelect").onchange = () => {
-  const id = $("profileSelect").value;
-  if (!id) {
-    if (dirty() && !confirm("Загрузить сохранённую конфигурацию и заменить текущие несохранённые настройки?")) return renderPresets();
-    selectedPresetId = "";
-    loadDraft(saved);
-    updatePreview();
-    renderPresets();
-    return;
-  }
-  const profile = draft.profiles.find(item => item.id === id);
-  if (!profile) return renderPresets();
-  if (dirty() && !confirm("Заменить текущие несохранённые настройки пресетом «" + profile.name + "»?")) return renderPresets();
-  // Icon labels belong to the files, not to a preset.
-  loadDraft({ ...structuredClone(profile.settings), iconNames: { ...profile.settings.iconNames, ...draft.iconNames }, profiles: structuredClone(draft.profiles) }, id);
-  updatePreview();
-  message("Пресет «" + profile.name + "» загружен. Для применения в OBS нажмите «Сохранить».");
-};
-
-$("presetSave").onclick = () => {
-  const name = $("presetName").value.trim();
-  const problem = validPresetName(name);
-  if (problem) return $("presetStatus").textContent = problem;
-  const id = crypto.randomUUID ? crypto.randomUUID() : "preset-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
-  const settings = presetSettings();
-  if (!settings) return;
-  draft.profiles.push({ id, name, settings });
-  selectedPresetId = id;
-  renderPresets();
-  $("presetStatus").textContent = "Пресет сохранён в черновике. Нажмите «Сохранить», чтобы записать его в data/config.json.";
-  updateStatus();
-};
-
-$("presetUpdate").onclick = () => {
-  const profile = draft.profiles.find(item => item.id === selectedPresetId);
-  if (!profile) return;
-  const name = $("presetName").value.trim();
-  const problem = validPresetName(name, profile.id);
-  if (problem) return $("presetStatus").textContent = problem;
-  const settings = presetSettings();
-  if (!settings) return;
-  profile.name = name;
-  profile.settings = settings;
-  renderPresets();
-  $("presetStatus").textContent = "Пресет обновлён в черновике. Нажмите «Сохранить», чтобы записать его в data/config.json.";
-  updateStatus();
-};
-
-$("presetDelete").onclick = () => {
-  const profile = draft.profiles.find(item => item.id === selectedPresetId);
-  if (!profile || !confirm("Удалить пресет «" + profile.name + "»?")) return;
-  draft.profiles = draft.profiles.filter(item => item.id !== profile.id);
-  selectedPresetId = "";
-  renderPresets();
-  $("presetStatus").textContent = "Пресет удалён из черновика. Нажмите «Сохранить», чтобы записать изменение.";
-  updateStatus();
-};
 
 function newItemId() {
   return crypto.randomUUID ? crypto.randomUUID() : "item-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
@@ -335,10 +169,10 @@ function renderList() {
     select.className = item.enabled ? "select" : "select off";
     const visibility = action("", item.enabled ? "Скрыть надпись" : "Показать надпись", () => {
       item.enabled = !item.enabled;
-      if (index === selected) $("enabled").checked = item.enabled;
       renderList();
       $("list").children[index].querySelector(".visibility").focus({ preventScroll: true });
-      updatePreview(selected);
+      if (item.enabled && index === selected) updatePreview(index);
+      else updatePreview();
     });
     visibility.className = "visibility";
     visibility.innerHTML = item.enabled
@@ -376,16 +210,26 @@ function selectItem(index) {
   $("fields").hidden = !item;
   $("title").value = item?.title ?? "";
   $("subtitle").value = item?.subtitle ?? "";
-  $("durationSeconds").value = item?.durationSeconds ?? "";
-  $("itemIdleMotion").value = item?.idleMotion ?? "";
-  $("enabled").checked = item?.enabled ?? false;
+  renderIcons();
   $("iconGap").value = item?.iconGap ?? "";
-  $("iconMode").value = item?.iconMode ?? "";
+  $("iconMode").value = item?.iconMode || "";
   $("iconColor").value = item?.iconColor ?? draft.iconColor;
   refreshAllColors();
-  renderIcons();
+  $("durationSeconds").value = item?.durationSeconds ?? "";
   renderList();
   updatePreview(selected);
+}
+
+function mediaThumbnail(file, url) {
+  const media = /\.webm$/i.test(file) ? document.createElement("video") : new Image();
+  media.setAttribute("aria-hidden", "true");
+  if (media.tagName === "VIDEO") {
+    media.muted = true;
+    media.playsInline = true;
+    media.preload = "metadata";
+  } else media.alt = "";
+  media.src = url;
+  return media;
 }
 
 function renderIcons() {
@@ -394,7 +238,7 @@ function renderIcons() {
   for (const option of [...select.options]) option.remove();
   select.add(new Option("Без иконки", ""));
   const label = file => draft.iconNames[file] || file;
-  const files = [...iconURLs.keys()].filter(file => !removals.has("icons/" + file)).sort((a, b) => label(a).localeCompare(label(b), "ru"));
+  const files = [...iconURLs.keys()].filter(file => !pending("icons", file)).sort((a, b) => label(a).localeCompare(label(b), "ru"));
   const counts = new Map();
   for (const file of files) counts.set(label(file), (counts.get(label(file)) || 0) + 1);
   for (const file of files) {
@@ -402,12 +246,7 @@ function renderIcons() {
     const duplicate = counts.get(title) > 1;
     const option = new Option(duplicate ? title + " · " + file : title, file);
     option.title = file;
-    if (!/\.webm$/i.test(file)) {
-      const thumb = new Image();
-      thumb.alt = "";
-      thumb.src = iconURLs.get(file);
-      option.prepend(thumb);
-    }
+    option.prepend(mediaThumbnail(file, iconURLs.get(file)));
     select.add(option);
   }
   if (name && !iconURLs.has(name)) select.add(new Option("Файл отсутствует · " + label(name), name));
@@ -415,52 +254,74 @@ function renderIcons() {
 }
 
 function renderFonts() {
-  for (const key of ["titleFont", "subtitleFont", "musicFont", "chatFont"]) {
+  for (const key of ["titleFont", "subtitleFont", "musicFont"]) {
     const select = field(key);
     select.replaceChildren(new Option("Системный · Segoe UI", ""));
-    for (const name of resources) if (!removals.has("fonts/" + name)) select.add(new Option(name, name));
-    for (const name of new Set(key === "musicFont" ? [draft.musicFont, draft.titleFont] : [draft[key]])) {
-      if (name && !resources.includes(name)) select.add(new Option("Файл отсутствует · " + name, name));
+    for (const file of resources) {
+      if (!pending("fonts", file.name)) select.add(new Option(file.name, file.name));
+    }
+    const names = key === "musicFont" ? new Set([draft.musicFont, draft.titleFont]) : [draft[key]];
+    for (const name of names) {
+      if (name && !resources.some(file => file.name === name)) select.add(new Option("Файл отсутствует · " + name, name));
     }
     select.value = draft[key];
   }
 }
 
-function loadDraft(config, presetId = "") {
-  const restoreFiles = removals.size > 0;
+function loadDraft(config) {
   removals.clear();
   draft = structuredClone(config);
-  if (!Array.isArray(draft.profiles)) draft.profiles = [];
-  selectedPresetId = presetId;
+  loadBarProfiles();
   renderFonts();
   for (const input of controls) {
+    if (input.dataset.key.startsWith("bar")) continue;
     const value = draft[input.dataset.key];
     if (input.type === "checkbox") input.checked = value;
+    else if (input.dataset.key === "backgroundType" && !draft.backgroundEnabled) input.value = "none";
     else input.value = value;
   }
-  refreshAllColors();
-  renderPresets();
+  renderResourceLists();
   selectItem(0);
-  if (restoreFiles && project) scanResources().catch(error => message("Не удалось обновить ресурсы: " + error.message, true));
 }
 
-// The preview is the real chat page with sample messages and the unsaved draft in its address.
-function updateChatPreview() {
-  if ($("chatPane").hidden) return;
-  const query = new URLSearchParams({ demo: 1, theme: draft.chatTheme, font: draft.chatFont, radius: draft.chatRadius, opacity: draft.chatOpacity, season: draft.chatSeason, max: draft.chatMax, size: draft.chatSize,
-    bg: draft.chatBackgroundColor, accent: draft.chatAccentColor, color: draft.chatTextColor });
-  const source = "chat.html?" + query;
-  const frame = $("chatPreview");
-  const post = () => frame.contentWindow.postMessage({ chatCss: draft.chatCss }, "*");
-  frame.onload = post;
-  if (frame.getAttribute("src") !== source) frame.setAttribute("src", source);
-  else post();
-}
-document.addEventListener("draftchanged", updateChatPreview);
+let musicTimer;
+let musicRead = 0;
+async function refreshMusic() {
+  clearTimeout(musicTimer);
+  const read = ++musicRead;
+  if ($("music").hidden) return;
 
-const rotatorTabs = ["messages", "rotation", "appearance", "fonts"];
-let rotatorSection = "messages";
-$("rotatorTab").onclick = () => openTab(rotatorSection);
+  let state;
+  let status = "Подключите папку data, чтобы проверить трекер.";
+  if (project) {
+    try {
+      state = JSON.parse(await readFile(project.handle, "now-playing.json"));
+      if (!Number.isFinite(state?.updatedAt)) throw new Error("Missing timestamp");
+      const age = Date.now() - state.updatedAt;
+      if (age < 0 || age >= 5000) status = "Трекер не обновляет данные.";
+      else if (state.status === "Playing") status = "Идёт воспроизведение.";
+      else if (state.status === "Paused") status = "На паузе.";
+      else status = "Трекер работает. Воспроизведение остановлено.";
+    } catch (error) {
+      status = error.name === "NotFoundError"
+        ? "Трекер ещё не передал данные."
+        : "Не удалось прочитать данные трекера.";
+    }
+  }
+  if (read !== musicRead) return;
+
+  const age = Date.now() - state?.updatedAt;
+  const track = age >= 0 && age < 5000 && typeof state.title === "string" && state.title.trim()
+    ? [state.artist, state.title].filter(value => typeof value === "string" && value.trim()).join(" — ")
+    : "";
+  if ($("musicStatus").textContent !== status) $("musicStatus").textContent = status;
+  $("musicTrack").textContent = track;
+  musicTransition.show(track || "Исполнитель — Название трека", draft);
+  $("musicUpdated").textContent = Number.isFinite(state?.updatedAt)
+    ? "Последнее обновление: " + new Date(state.updatedAt).toLocaleTimeString("ru-RU")
+    : "";
+  musicTimer = setTimeout(refreshMusic, 1000);
+}
 
 function openTab(id) {
   for (const button of document.querySelectorAll("[data-tab]")) {
@@ -468,17 +329,11 @@ function openTab(id) {
     button.setAttribute("aria-pressed", active);
     $(button.dataset.tab).hidden = !active;
   }
-  const showRotator = id !== "bar" && id !== "music" && id !== "chat";
+  const showRotator = id !== "bar" && id !== "music";
   const returning = $("rotatorPane").hidden && showRotator;
   $("rotatorPane").hidden = !showRotator;
-  $("barPane").hidden = id !== "bar";
+  $("barPane").hidden = id !== "bar" || !draft.barProfiles.length;
   $("musicPane").hidden = id !== "music";
-  $("chatPane").hidden = id !== "chat";
-  updateChatPreview();
-  const inRotator = rotatorTabs.includes(id);
-  if (inRotator) rotatorSection = id;
-  $("subnav").hidden = !inRotator;
-  $("rotatorTab").setAttribute("aria-pressed", inRotator);
   if (id === "music") fitMusicCaption($("musicPreview"));
   refreshMusic();
   if (returning) {
@@ -492,51 +347,25 @@ for (const input of controls) {
   const key = input.dataset.key;
   if (input.type === "number") {
     [input.min, input.max] = RotatorConfig.limits[key];
-    input.step = /^(width|height|music(Sync|Pause)Seconds|bar(Width|Height|Radius|Glow))$/.test(key) ? "1" : "any";
+    input.step = /^(width|height|music(Sync|Pause)Seconds|bar(Width|Height|Radius|Glow|SyncSeconds))$/.test(key) ? "1" : "any";
     input.required = true;
   }
   const commitControl = () => {
-    const previousSeason = key === "seasonProfile" ? draft.seasonProfile : "none";
-    if (input.type === "number" || input.type === "range") draft[key] = input.valueAsNumber;
-    else if (input.type === "checkbox") draft[key] = input.checked;
+    const target = key.startsWith("bar") ? activeBar() : draft;
+    if (input.type === "number" || input.type === "range") target[key] = input.valueAsNumber;
+    else if (input.type === "checkbox") target[key] = input.checked;
     else if (key === "autoFit" || key === "musicAutoFit") draft[key] = input.value === "true";
-    else draft[key] = input.value;
-    if (key === "seasonProfile" && previousSeason !== "none") {
-      const oldPreset = RotatorConfig.seasonProfiles[previousSeason];
-      const wasLegacyColorPreset = oldPreset && ["textColor", "mutedColor", "accentColor", "iconColor"].every(field => draft[field] === oldPreset[field]);
-      if (wasLegacyColorPreset) {
-        const defaults = RotatorConfig.defaults();
-        for (const field of ["textColor", "mutedColor", "accentColor", "iconColor"]) draft[field] = defaults[field];
-        const backgroundFields = ["backgroundType", "backgroundColor", "backgroundEnabled", "backgroundOpacity"];
-        if (backgroundFields.every(field => draft[field] === oldPreset[field])) {
-          for (const field of backgroundFields) draft[field] = defaults[field];
-        }
-        for (const control of controls) {
-          const value = draft[control.dataset.key];
-          if (value == null) continue;
-          if (control.type === "checkbox") control.checked = value;
-          else control.value = value;
-        }
-        refreshAllColors();
-      }
+    else if (key === "backgroundType") {
+      // Keep the last style in JSON even when the background is turned off.
+      draft.backgroundEnabled = input.value !== "none";
+      if (draft.backgroundEnabled) draft.backgroundType = input.value;
     }
-    if (key === "seasonProfile") draft.seasonBackgroundCustom = false;
-    if (key === "seasonBackgroundCustom" && draft.seasonBackgroundCustom && draft.seasonProfile !== "none") {
-      const preset = RotatorConfig.seasonProfiles[draft.seasonProfile];
-      for (const field of ["backgroundType", "backgroundColor", "backgroundEnabled", "backgroundOpacity", "gradientStartColor", "gradientEndColor", "gradientAngle", "glassColor", "glassShine", "glassBorder", "fadeColor", "fadeDirection", "fadeWidth"]) {
-        if (Object.hasOwn(preset, field)) draft[field] = preset[field];
-      }
-      for (const control of controls) {
-        const value = draft[control.dataset.key];
-        if (value == null) continue;
-        if (control.type === "checkbox") control.checked = value;
-        else control.value = value;
-      }
-      refreshAllColors();
-    }
-    if (key === "backgroundType") draft.backgroundEnabled = draft.backgroundType !== "none";
-    else if (["backgroundColor", "gradientStartColor", "gradientEndColor", "gradientAngle", "glassColor", "glassShine", "glassBorder", "fadeColor", "fadeDirection", "fadeWidth", "backgroundOpacity"].includes(key) && draft.backgroundType !== "none") {
-      draft.backgroundEnabled = true;
+    else if (key === "barPatternOutline" && input.value === target.barPatternColor) target[key] = "";
+    else target[key] = input.value;
+    if (key === "barShape" || key === "barSvg") {
+      if (key === "barSvg") updateSvgOutline(target);
+      renderBarSvgOptions();
+      if (activeBar().barShape === "svg") fitBarSvg();
     }
     if (input.validity.valid) updatePreview();
     else {
@@ -548,79 +377,42 @@ for (const input of controls) {
   else input.addEventListener("input", commitControl);
 }
 
-const backgroundAlpha = $("backgroundAlpha");
-backgroundAlpha.min = "0";
-backgroundAlpha.max = "100";
-backgroundAlpha.oninput = () => {
-  draft.backgroundOpacity = backgroundAlpha.valueAsNumber;
-  draft.backgroundEnabled = draft.backgroundType !== "none";
-  updatePreview();
-};
-
-for (const key of ["title", "subtitle", "enabled", "durationSeconds"]) {
+for (const key of ["title", "subtitle", "durationSeconds", "icon", "iconGap", "iconMode", "iconColor"]) {
   const input = $(key);
   input.oninput = () => {
     const item = draft.items[selected];
-    if (key === "durationSeconds" && input.value !== "" && !input.validity.valid) {
+    if (input.type === "number" && !input.validity.valid) {
       updateStatus();
-      message("Длительность должна быть от 1 до 3600 секунд.", true);
+      message(key === "iconGap" ? "Отступ должен быть от 0 до 200 пикселей." : "Длительность должна быть от 1 до 3600 секунд.", true);
       return;
     }
-    if (key === "enabled") item.enabled = input.checked;
-    else if (key === "durationSeconds") item.durationSeconds = input.value === "" ? null : input.valueAsNumber;
+    if (input.type === "number") item[key] = input.value === "" ? null : input.valueAsNumber;
     else item[key] = input.value;
+    if (key === "iconMode" && item.iconMode === "custom" && !item.iconColor) {
+      item.iconColor = draft.iconColor;
+      $("iconColor").value = item.iconColor;
+      refreshAllColors();
+    }
     renderList();
     updatePreview(selected);
   };
 }
 
-$("itemIdleMotion").onchange = () => {
-  const item = draft.items[selected];
-  if (!item) return;
-  if ($("itemIdleMotion").value) item.idleMotion = $("itemIdleMotion").value;
-  else delete item.idleMotion;
-  updatePreview(selected);
-};
-
-for (const [id, key] of [["icon", "icon"], ["iconGap", "iconGap"], ["iconMode", "iconMode"], ["iconColor", "iconColor"]]) {
-  $(id).addEventListener(id === "icon" || id === "iconMode" ? "change" : "input", () => {
-    const item = draft.items[selected];
-    if (!item) return;
-    const input = $(id);
-    if (key === "icon") {
-      if (input.value) item.icon = input.value;
-      else delete item.icon;
-    } else if (key === "iconMode") {
-      if (input.value) item.iconMode = input.value;
-      else delete item.iconMode;
-    } else if (key === "iconGap" && input.value === "" && input.validity.valid) {
-      delete item.iconGap;
-    } else if (input.validity.valid && (key !== "iconGap" || (input.valueAsNumber >= 0 && input.valueAsNumber <= 200))) {
-      item[key] = key === "iconGap" ? input.valueAsNumber : input.value;
-    } else {
-      updateStatus();
-      message(key === "iconGap" ? "Отступ должен быть от 0 до 200 px." : "Проверьте значение цвета иконки.", true);
-      return;
-    }
-    updatePreview(selected);
-  });
-}
-
 $("add").onclick = () => {
   if (draft.items.length >= 100) return message("Можно добавить не больше 100 надписей.", true);
-  draft.items.push({ id: newItemId(), title: "Новая надпись", subtitle: "", enabled: true, durationSeconds: null });
+  draft.items.push({ id: newItemId(), title: "Новая надпись", subtitle: "", enabled: true, durationSeconds: null, icon: "", iconGap: null, iconMode: "", iconColor: null });
   selectItem(draft.items.length - 1);
   $("title").select();
 };
 $("undo").onclick = () => loadDraft(saved);
 $("reset").onclick = () => {
-  if (confirm("Заменить черновик стандартными настройками? Личные пресеты останутся.")) loadDraft({ ...RotatorConfig.defaults(), profiles: draft.profiles });
+  if (confirm("Заменить черновик стандартными настройками?")) loadDraft(RotatorConfig.defaults());
 };
 $("play").onclick = () => {
   if (preview.playing) {
     preview.stop();
     preview.show(preview.queue[preview.index]);
-  } else preview.start(draft, true, draft.items.findIndex(item => item.id === preview.queue[preview.index]?.id));
+  } else preview.start(draft, true, draft.items.indexOf(preview.queue[preview.index]));
 };
 for (const [id, delta] of [["previous", -1], ["next", 1]]) {
   $(id).onclick = () => {
@@ -630,72 +422,72 @@ for (const [id, delta] of [["previous", -1], ["next", 1]]) {
 }
 
 async function scanResources() {
+  await scanBarSvg();
   const fonts = [];
   const icons = [];
   for await (const entry of project.fonts.values()) {
     if (entry.kind === "file" && /\.(woff2?|otf|ttf)$/i.test(entry.name)) fonts.push(await entry.getFile());
   }
   for await (const entry of project.icons.values()) {
-    if (entry.kind === "file" && /\.(png|svg|webp|gif|webm)$/i.test(entry.name)) icons.push(await entry.getFile());
+    if (entry.kind === "file" && RotatorConfig.isIcon(entry.name)) icons.push(await entry.getFile());
   }
   for (const url of iconURLs.values()) URL.revokeObjectURL(url);
-  iconURLs = new Map();
-  window.rotatorIconURLs = iconURLs;
+  iconURLs.clear();
+  iconFiles.clear();
   for (const face of document.fonts) {
     if (face.family.startsWith("RotatorFont")) document.fonts.delete(face);
   }
   loadedFonts.clear();
   loadedFontFaces.clear();
   window.rotatorFontRevision = draft.fontRevision;
-  resources = fonts.map(file => file.name).sort();
-  fontFiles = new Map(fonts.map(file => [file.name, file]));
+  resources = fonts.sort((a, b) => a.name.localeCompare(b.name));
+  for (const file of fonts) prepareFont(file.name, file);
+  for (const file of icons) {
+    iconFiles.set(file.name, file);
+    iconURLs.set(file.name, URL.createObjectURL(file));
+  }
+  renderResourceLists();
+  renderFonts();
+  renderIcons();
+  updatePreview();
+}
+
+function renderResourceLists() {
+  $("pendingResources").hidden = !removals.size;
+  $("pendingResources").textContent = "К удалению при сохранении — " + [...removals.keys()].join(", ");
   $("fontList").replaceChildren();
-  $("iconList").replaceChildren();
-  for (const file of fonts) {
-    if (removals.has("fonts/" + file.name)) continue;
-    prepareFont(file.name, file);
-    const line = document.createElement("div");
-    line.textContent = file.name + " · Пример текста";
-    line.style.fontFamily = loadedFonts.get(file.name) + ", sans-serif";
+  for (const file of resources) {
+    if (pending("fonts", file.name)) continue;
     const row = document.createElement("div");
     row.className = "row";
+    const line = document.createElement("span");
+    line.textContent = file.name + " · Пример текста";
+    line.style.fontFamily = loadedFonts.get(file.name) + ", sans-serif";
     row.append(line, removalButton("fonts", file));
     $("fontList").append(row);
   }
-  for (const file of icons) {
-    if (removals.has("icons/" + file.name)) continue;
-    const url = URL.createObjectURL(file);
-    iconURLs.set(file.name, url);
+  $("iconList").replaceChildren();
+  for (const [file, url] of iconURLs) {
+    if (pending("icons", file)) continue;
     const row = document.createElement("div");
     row.className = "row";
-    const image = /\.webm$/i.test(file.name) ? document.createElement("video") : new Image();
-    image.setAttribute("aria-hidden", "true");
-    image.src = url;
-    if (image instanceof HTMLVideoElement) {
-      image.muted = true;
-      image.loop = true;
-      image.autoplay = true;
-      image.playsInline = true;
-    }
+    const image = mediaThumbnail(file, url);
     const label = document.createElement("label");
     const input = document.createElement("input");
     input.maxLength = 80;
     input.placeholder = "Название иконки";
-    input.value = draft.iconNames[file.name] || "";
+    input.value = draft.iconNames[file] || "";
     input.oninput = () => {
       const name = input.value.trim();
-      if (name) draft.iconNames[file.name] = name;
-      else delete draft.iconNames[file.name];
+      if (name) draft.iconNames[file] = name;
+      else delete draft.iconNames[file];
       renderIcons();
       updateStatus();
     };
-    label.append(file.name, input);
-    row.append(image, label, removalButton("icons", file));
+    label.append(file, input);
+    row.append(image, label, removalButton("icons", iconFiles.get(file)));
     $("iconList").append(row);
   }
-  renderFonts();
-  renderIcons();
-  updatePreview();
 }
 
 function removalButton(kind, file) {
@@ -704,25 +496,55 @@ function removalButton(kind, file) {
   return button;
 }
 
-function confirmResourceRemoval(kind, file) {
+async function confirmResourceRemoval(kind, file) {
   const dialog = $("removeResource");
-  const uses = RotatorConfig.resourceUsage(draft, kind, file.name);
-  $("removeTitle").textContent = kind === "fonts" ? "Удалить шрифт?" : "Удалить иконку?";
-  $("removeFile").textContent = kind === "icons" && draft.iconNames[file.name] ? draft.iconNames[file.name] + " · " + file.name : file.name;
-  $("removeEffect").textContent = uses.length
-    ? (kind === "fonts" ? "Вместо него будет использоваться системный шрифт. " : "Привязки к иконке будут сняты. ") + "Используется: " + uses.join(", ")
-    : "Файл будет удалён при сохранении.";
-  $("resourceUsage").textContent = "Резервные копии сохраняют конфигурацию, но не сами файлы.";
+  const { name } = file;
+  const fonts = kind === "fonts";
+  const usage = config => RotatorConfig.resourceUsage(config, kind, name);
+  const current = usage(draft);
+  const stored = usage(saved);
+  const warnings = [];
+  if (current.length && JSON.stringify(current) === JSON.stringify(stored)) {
+    warnings.push("В черновике и сохранённых настройках — " + current.join(", "));
+  } else {
+    if (current.length) warnings.push("В черновике — " + current.join(", "));
+    if (stored.length) warnings.push("В сохранённых настройках — " + stored.join(", "));
+  }
+  if (recovery) warnings.push("Не удалось проверить сохранённые настройки.");
+  $("removeTitle").textContent = fonts ? "Удалить шрифт?" : "Удалить иконку?";
+  $("removeFile").textContent = !fonts && draft.iconNames[name] ? draft.iconNames[name] + " · " + name : name;
+  $("removeEffect").textContent = !current.length && !stored.length ? "" : fonts
+    ? "Вместо удалённого шрифта будет использоваться системный."
+    : "Надписи останутся в списке. Привязки к этой иконке будут сняты.";
+  $("resourceUsage").textContent = "Проверяем резервные копии…";
+  $("confirmRemoval").disabled = true;
   $("cancelRemoval").onclick = () => dialog.close();
-  $("confirmRemoval").onclick = () => {
-    removals.set(kind + "/" + file.name, { kind, file });
-    RotatorConfig.detachResource(draft, kind, file.name);
+  const applyRemoval = () => {
+    removals.set(kind + "/" + name, { kind, file });
+    RotatorConfig.detachResource(draft, kind, name);
     dialog.close();
-    renderFonts(); renderIcons();
-    scanResources().catch(error => message("Не удалось обновить ресурсы: " + error.message, true));
-    updateStatus();
+    renderResourceLists();
+    renderFonts();
+    renderIcons();
+    updatePreview();
   };
+  $("confirmRemoval").onclick = applyRemoval;
   dialog.showModal();
+  let matches = 0;
+  let incomplete = false;
+  try {
+    for (const backup of await project.history()) {
+      try {
+        const config = RotatorConfig.normalize(JSON.parse(await readFile(project.backups, backup)));
+        if (usage(config).length) matches++;
+      } catch { incomplete = true; }
+    }
+  } catch { incomplete = true; }
+  if (!dialog.open || $("confirmRemoval").onclick !== applyRemoval) return;
+  if (matches) warnings.push("Резервных копий с этим файлом — " + matches);
+  if (incomplete) warnings.push("Часть резервных копий проверить не удалось.");
+  $("resourceUsage").textContent = warnings.join("\n\n");
+  $("confirmRemoval").disabled = false;
 }
 
 async function showHistory() {
@@ -745,7 +567,6 @@ async function showHistory() {
 function lockEditor(value) {
   busy = value;
   document.querySelector(".controls").inert = value;
-  syncPresetButtons();
   for (const id of ["choose", "reconnect", "connection"]) $(id).disabled = value;
   updateStatus();
 }
@@ -766,6 +587,7 @@ async function connect(handle) {
     $("setupMessage").textContent = "";
     $("reconnect").hidden = true;
     loadDraft(keep ? draft : saved);
+    if (!DA_API_BASE) syncSavedGoals(saved).catch(error => { $("goalConnectionStatus").textContent = error.message; });
     if (recovery) openTab("preferences");
     else if (!$("music").hidden) refreshMusic();
     await rememberedFolder(handle).catch(() => {});
@@ -803,14 +625,19 @@ const downloadDialog = $("download");
 const downloadUrl = $("downloadUrl");
 const localIcon = $("localIcon");
 const localIconInput = $("localIconFile");
+const downloadStatus = $("downloadStatus");
+const cancelDownload = $("cancelDownload");
 let localIconFile;
+let pressedOnDownloadBackdrop = false;
+
 function selectLocalIcon(file) {
   localIconFile = file;
   if (file) downloadUrl.value = "";
   downloadUrl.required = !file;
   $("localIconName").textContent = file?.name || "или перетащите файл сюда";
-  $("downloadStatus").textContent = "";
+  downloadStatus.textContent = "";
 }
+
 $("chooseLocalIcon").onclick = () => localIconInput.click();
 localIconInput.onchange = () => {
   if (localIconInput.files[0]) selectLocalIcon(localIconInput.files[0]);
@@ -832,10 +659,12 @@ downloadDialog.ondrop = event => {
   event.preventDefault();
   localIcon.removeAttribute("data-dragging");
   if (busy) return;
-  if (event.dataTransfer.files.length === 1) selectLocalIcon(event.dataTransfer.files[0]);
-  else $("downloadStatus").textContent = "Перетащите один файл из Проводника или вставьте прямую ссылку.";
+  const files = event.dataTransfer.files;
+  if (files.length === 1) selectLocalIcon(files[0]);
+  else downloadStatus.textContent = "Перетащите один файл из Проводника или вставьте прямую ссылку.";
 };
-for (const button of document.querySelectorAll("[data-download]")) {
+
+for (const button of downloadButtons) {
   button.onclick = () => {
     const fonts = button.dataset.download === "fonts";
     downloadDialog.dataset.kind = button.dataset.download;
@@ -848,20 +677,33 @@ for (const button of document.querySelectorAll("[data-download]")) {
     selectLocalIcon(null);
     $("downloadNameRow").hidden = fonts;
     $("downloadName").value = "";
-    $("downloadStatus").textContent = "";
+    $("downloadName").autofocus = !fonts;
+    downloadUrl.autofocus = fonts;
+    pressedOnDownloadBackdrop = false;
     downloadDialog.showModal();
   };
 }
-$("cancelDownload").onclick = () => downloadDialog.close();
+function isDownloadBackdrop(event) {
+  if (localIcon.hidden || event.target !== downloadDialog) return false;
+  const { left, right, top, bottom } = downloadDialog.getBoundingClientRect();
+  return event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom;
+}
+
+cancelDownload.onclick = () => downloadDialog.close();
+downloadDialog.onpointerdown = event => {
+  pressedOnDownloadBackdrop = isDownloadBackdrop(event);
+};
+downloadDialog.onclick = event => {
+  if (pressedOnDownloadBackdrop && isDownloadBackdrop(event)) cancelDownload.click();
+};
 downloadDialog.oncancel = event => { if (busy) event.preventDefault(); };
 $("downloadForm").onsubmit = async event => {
   event.preventDefault();
   if (busy) return;
   const form = event.currentTarget;
-  const status = $("downloadStatus");
   const file = localIconFile;
   const kind = downloadDialog.dataset.kind;
-  status.textContent = file ? "Проверяем файл…" : "Загружаем и проверяем файл…";
+  downloadStatus.textContent = file ? "Проверяем файл…" : "Загружаем и проверяем файл…";
   lockEditor(true);
   for (const control of form.elements) control.disabled = true;
   let filename;
@@ -872,10 +714,10 @@ $("downloadForm").onsubmit = async event => {
     const name = $("downloadName").value.trim();
     if (kind === "icons" && name) draft.iconNames[filename] = name;
     await scanResources();
-    status.textContent = "";
+    downloadStatus.textContent = "";
     downloadDialog.close();
   } catch (error) {
-    status.textContent = filename ? "Файл сохранён. Обновите список на вкладке «Ресурсы»."
+    downloadStatus.textContent = filename ? "Файл сохранён. Обновите список на вкладке «Ресурсы»."
       : error.name === "TimeoutError" ? "Загрузка не завершилась за 30 секунд."
       : !file && error instanceof TypeError ? "Проверьте ссылку и подключение. Если сайт блокирует загрузку (CORS), скачайте файл и выберите его здесь."
       : error.message;
@@ -893,10 +735,12 @@ $("scan").onclick = () => {
 };
 
 $("save").onclick = async () => {
-  const invalid = controls.find(input => !input.validity.valid) ||
-    ($("durationSeconds").value !== "" && !$("durationSeconds").validity.valid ? $("durationSeconds") : null);
+  const profileInputs = draft.barProfiles.length ? [$("goalProfileName"), $("goalWidgetUrl")] : [];
+  const invalid = [...controls, ...profileInputs, $("durationSeconds"), $("iconGap")].find(input => !input.validity.valid);
   if (invalid) {
     openTab(invalid.closest("section").id);
+    const advanced = invalid.closest("details");
+    if (advanced) advanced.open = true;
     invalid.reportValidity();
     return;
   }
@@ -905,6 +749,7 @@ $("save").onclick = async () => {
   if (problem >= 0) {
     openTab("messages");
     selectItem(problem);
+    $("durationSeconds").closest("details").open = true;
     $("durationSeconds").reportValidity();
     return;
   }
@@ -913,15 +758,33 @@ $("save").onclick = async () => {
   let failed = false;
   try {
     const config = RotatorConfig.normalize(draft);
+    const retry = pendingGoalSync;
+    if (!retry) goalSyncBaseline = saved;
     const files = [...removals.values()];
-    result = await project.save(config, files);
+    const html = files.filter(item => item.kind === "goalHtml");
+    result = await project.save(config, files.filter(item => item.kind !== "goalHtml"));
     saved = config;
+    if (config.barProfiles.length) Object.assign(draft, config.barProfiles[0].style);
     recovery = false;
     if (files.length) {
       removals.clear();
+      for (const item of html) removals.set("goal-" + item.number + ".html", item);
+    }
+    pendingGoalSync = Boolean(DA_API_BASE);
+    const warning = await syncSavedGoals(config, html, goalSyncBaseline, retry).catch(error => {
+      const ids = new Set(config.barProfiles.map(profile => profile.id));
+      goalSyncBaseline = { barProfiles: [...config.barProfiles,
+        ...goalSyncBaseline.barProfiles.filter(profile => !ids.has(profile.id))] };
+      throw error;
+    });
+    pendingGoalSync = false;
+    removals.clear();
+    if (warning) result = warning;
+    if (files.length) {
       await scanResources().catch(() => { result = result || "Сохранено. Обновите список ресурсов."; });
     }
-    await showHistory().catch(() => { result = "Сохранено. Список копий недоступен."; });
+    await showHistory().catch(() => { result = result || "Сохранено. Список копий недоступен."; });
+    failed = Boolean(result);
   } catch (error) {
     failed = true;
     result = error.message;
@@ -970,6 +833,11 @@ async function initialize() {
   $("path").value = dataURL.hostname
     ? "\\\\" + dataURL.hostname + path.replaceAll("/", "\\")
     : /^\/[a-z]:\//i.test(path) ? path.slice(1).replaceAll("/", "\\") : path;
+  if (!DA_API_BASE && location.origin === DA_EDITOR) {
+    fetch("/project-path").then(response => response.text()).then(value => {
+      $("path").value = value;
+    }).catch(() => {});
+  }
   loadDraft(saved);
   if (!window.showDirectoryPicker) {
     $("choose").disabled = true;
@@ -983,4 +851,4 @@ async function initialize() {
     else $("reconnect").hidden = false;
   } catch (error) { $("setupMessage").textContent = error.message; }
 }
-initialize();
+document.addEventListener("DOMContentLoaded", initialize, { once: true });

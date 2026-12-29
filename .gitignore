@@ -2,7 +2,12 @@
 !/data/.rotator
 !/data/fonts/
 !/data/icons/
+!/data/svg/
+!/data/goals/
 !/data/backups/
 /data/*/*
-!/data/icons/telegram-neon.svg
 !/data/*/.gitkeep
+
+/goal-*.html
+/server/state/
+/custom-goal/server-address.js

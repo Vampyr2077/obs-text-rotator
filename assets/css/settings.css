@@ -99,9 +99,6 @@ p:empty { display: none; }
 nav { display: flex; gap: 22px; overflow-x: auto; margin: 15px 0 23px; border-bottom: 1px solid var(--line); }
 nav button { background: none; border: 0; border-radius: 0; border-bottom: 2px solid transparent; padding: 14px 2px; color: var(--muted); }
 nav button[aria-pressed=true] { border-color: #b492ff; color: var(--accent); }
-.preset-bar { display: grid; gap: 12px; margin-bottom: 20px; }
-.preset-actions { flex-wrap: wrap; }
-.preset-bar p { grid-column: 1 / -1; }
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 558px; align-items: start; gap: 22px; }
 .panel { padding: 24px; min-width: 0; border: 1px solid var(--line); border-radius: 15px; background: var(--surface); }
 aside { position: sticky; top: 16px; }
@@ -332,13 +329,15 @@ footer .row { justify-content: flex-end; }
 
 textarea { width: 100%; padding: 9px 13px; font: 12px/1.45 Consolas, "Segoe UI Mono", monospace; color: inherit; border: 1px solid #40414e; border-radius: 8px; background: #15161d; resize: vertical; }
 #barStage { width: 100%; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: repeating-conic-gradient(#191a21 0 25%, #20212a 0 50%) 0 0 / 20px 20px; }
+#barSvgRefresh { margin-top: 10px; }
+#barRevealOption { margin-top: 12px; }
+#goalSettings, #createGoalForm { display: grid; gap: 17px; }
+#bar .row:has(#goalProfile) { align-items: end; }
+#bar .row:has(#goalProfile) label { flex: 1; }
+#createGoalForm .row { justify-content: flex-end; }
+#goalControls { display: grid; gap: 16px; }
+#goalControls label { display: block; }
+#goalControls input { display: block; width: 100%; margin-top: 6px; }
 #barFrame { display: block; border: 0; transform-origin: 0 0; background: transparent; }
 #barPane { display: grid; gap: 12px; }
 #barPane label { display: grid; gap: 6px; }
-
-nav .shared { margin-left: auto; }
-nav:first-of-type { margin-bottom: 0; }
-#subnav { margin-top: 0; font-size: 13px; }
-#subnav button { padding: 10px 2px; }
-#subnav[hidden] { display: none; }
-nav:first-of-type:has(+ #subnav[hidden]) { margin-bottom: 23px; }

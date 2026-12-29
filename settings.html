@@ -3,23 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AiiT Stream Kit · Редактор OBS</title>
-  <link rel="icon" type="image/png" href="assets/logo.png">
+  <title>Text Rotator · Редактор OBS</title>
   <link rel="stylesheet" href="assets/css/widget.css">
   <link rel="stylesheet" href="assets/css/settings.css">
-  <link rel="stylesheet" href="assets/css/now-playing.css">
+  <script defer src="custom-goal/server-address.js"></script>
+  <script defer src="custom-goal/goal.js"></script>
+  <script defer src="custom-goal/donation-alerts.js"></script>
   <script defer src="assets/js/config.js"></script>
+  <link rel="stylesheet" href="assets/css/now-playing.css">
   <script defer src="assets/js/storage.js"></script>
   <script defer src="assets/js/rotator.js"></script>
   <script defer src="assets/js/color-picker.js"></script>
   <script defer src="assets/js/download.js"></script>
   <script defer src="assets/js/settings.js"></script>
   <script defer src="assets/js/bar.js"></script>
+  <script defer src="custom-goal/preview.js"></script>
 </head>
 <body>
 <div class="editor-scroll">
   <header><div class="shell row">
-    <div class="brand"><img src="assets/logo.png" alt="" height="44">AiiT Stream Kit</div>
+    <div class="brand"><svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#9469ff"/><path d="M8 12V9h20v3M18 10v15m-4 0h8" stroke="white" fill="none" stroke-width="2.6" stroke-linecap="round"/></svg>Text Rotator</div>
     <button id="connection"><i></i><span>Подключить папку</span></button>
   </div></header>
   <main class="shell editor">
@@ -29,19 +32,15 @@
       <div class="row"><input id="path" readonly aria-label="Путь к папке данных"><button id="copyPath">Копировать</button><button id="choose" class="primary">Выбрать папку</button><button id="reconnect" hidden>Разрешить доступ</button></div>
       <p id="setupMessage" role="status"></p>
     </section>
-    <nav aria-label="Виджеты">
-      <button id="rotatorTab" aria-pressed="true">Ротатор</button>
-      <button data-tab="music">Музыка</button>
-      <button data-tab="chat">Чат</button>
-      <button data-tab="bar">Донат (бета)</button>
-      <button data-tab="resources" class="shared">Ресурсы</button>
-      <button data-tab="preferences">Настройки</button>
-    </nav>
-    <nav id="subnav" aria-label="Разделы ротатора">
+    <nav aria-label="Разделы редактора">
       <button data-tab="messages" aria-pressed="true">Надписи</button>
       <button data-tab="rotation">Переходы</button>
       <button data-tab="appearance">Оформление</button>
       <button data-tab="fonts">Шрифты</button>
+      <button data-tab="bar">Донат-полоска</button>
+      <button data-tab="resources">Ресурсы</button>
+      <button data-tab="music">Музыка</button>
+      <button data-tab="preferences">Настройки</button>
     </nav>
     <div class="workspace">
       <div class="panel controls">
@@ -51,7 +50,6 @@
           <div id="fields">
             <label>Заголовок<input id="title" maxlength="500" placeholder="Текст надписи"></label>
             <label>Подзаголовок<input id="subtitle" maxlength="500" placeholder="Необязательно"></label>
-            <label class="check"><input type="checkbox" id="enabled">Показывать</label>
             <div class="pair">
               <label>Иконка<select id="icon"><button type="button"><selectedcontent></selectedcontent></button></select></label>
               <label>Отступ от иконки, px<input type="number" step="any" id="iconGap"></label>
@@ -60,12 +58,6 @@
               <summary>Расширенные настройки</summary>
               <div>
                 <label>Длительность показа, с<input type="number" min="1" max="3600" step="any" id="durationSeconds"></label>
-                <label>Движение этой надписи<select id="itemIdleMotion">
-                  <option value="">Как в общих настройках</option>
-                  <option value="none">Без движения</option>
-                  <option value="float">Покачивание</option>
-                  <option value="wave">Волна по буквам</option>
-                </select></label>
                 <div class="pair" id="itemTint">
                   <label>Окраска иконки<select id="iconMode">
                     <option value="">Как в оформлении</option>
@@ -83,19 +75,13 @@
           <h2>Переходы</h2>
           <label>Общий интервал, с<input type="number" data-key="intervalSeconds"></label>
           <div class="pair">
-            <label>Движение в покое<select data-key="idleMotion"><option value="none">Нет</option><option value="float">Покачивание вразнобой</option><option value="wave">Волна по буквам</option></select></label>
             <label>Анимация<select data-key="animation"><option value="slide">Слайд</option><option value="fade">Затухание</option><option value="zoom">Увеличение</option><option value="none">Без анимации</option></select></label>
             <label>Направление<select data-key="direction"><option value="horizontal">Горизонтально</option><option value="vertical">Вертикально</option></select></label>
           </div>
-          <p>Движение в покое работает отдельно от перехода между надписями и остаётся мягким, чтобы текст было легко читать.</p>
           <details class="advanced">
             <summary>Расширенные настройки</summary>
             <div>
               <label class="check"><input type="checkbox" data-key="randomOrder">Перемешивать после каждого круга</label>
-              <div class="pair">
-                <label>Скорость движения, %<input type="range" min="50" max="200" step="5" data-key="idleMotionSpeed"><output>100%</output></label>
-                <label>Интенсивность движения, %<input type="range" min="0" max="300" step="5" data-key="idleMotionIntensity"><output>100%</output></label>
-              </div>
               <label>Длительность одной фазы, мс<input type="number" data-key="motionDurationMs"></label>
               <label class="check"><input type="checkbox" data-key="animateFirst">Анимировать первое появление</label>
               <p>При повторном показе источника очередь начинается с первой надписи.</p>
@@ -104,19 +90,6 @@
         </section>
         <section id="appearance" hidden>
           <h2>Оформление</h2>
-          <details class="advanced" open>
-            <summary>Сезонный профиль</summary>
-            <div>
-              <label>Профиль виджета<select data-key="seasonProfile">
-                <option value="none">Без сезона</option>
-                <option value="winter">Зима · снег</option>
-                <option value="spring">Весна · лепестки</option>
-                <option value="summer">Лето · светлячки</option>
-                <option value="autumn">Осень · листья</option>
-              </select></label>
-              <p>Профиль задаёт сезонные цвета, фон и эффект. При выборе «Без сезона» используются обычные настройки фона.</p>
-            </div>
-          </details>
           <details class="advanced" open>
             <summary>Текст и цвета</summary>
             <div>
@@ -145,15 +118,13 @@
           <details class="advanced">
             <summary>Фон</summary>
             <div>
-              <label id="seasonBackgroundOverride" class="check" hidden><input type="checkbox" data-key="seasonBackgroundCustom">Настроить фон профиля</label>
-              <p id="seasonBackgroundNote" hidden></p>
-              <label id="backgroundTypeRow">Тип фона<select data-key="backgroundType">
-                  <option value="none">Отсутствует</option>
-                  <option value="solid">Однотонный</option>
-                  <option value="gradient">Градиент</option>
-                  <option value="glass">Матовое стекло</option>
-                  <option value="fade">Затухание к краям</option>
-                </select></label>
+              <label>Тип фона<select data-key="backgroundType">
+                <option value="none">Отсутствует</option>
+                <option value="solid">Однотонный</option>
+                <option value="gradient">Градиент</option>
+                <option value="glass">Матовое стекло</option>
+                <option value="fade">Затухание к краям</option>
+              </select></label>
               <div id="backgroundSettings" hidden>
                 <div data-background="solid">
                   <div>Цвет фона<input aria-label="Цвет фона" type="color" data-key="backgroundColor"></div>
@@ -203,7 +174,6 @@
                 <label>Ширина виджета, px<input type="number" step="1" data-key="width"></label>
                 <label>Высота виджета, px<input type="number" step="1" data-key="height"></label>
               </div>
-              <p>Текст и иконка масштабируются вместе с виджетом от базового размера 500 × 90 px.</p>
               <p id="obsResolution"></p>
             </div>
           </details>
@@ -245,34 +215,87 @@
         </section>
         <section id="bar" hidden>
           <h2>Донат-полоска</h2>
-          <p>Генератор CSS для виджета цели DonationAlerts. Готовый код вставьте в «Пользовательский CSS» источника в OBS.</p>
-          <div class="pair">
-            <label>Форма<select data-key="barShape"><option value="rounded">Скруглённая</option><option value="pill">Капсула</option><option value="bar">Прямоугольник</option><option value="tree">Ёлка</option><option value="mug">Кружка пива</option></select></label>
-            <label>Заливка<select data-key="barFill"><option value="horizontal">Слева направо</option><option value="vertical">Снизу вверх</option></select></label>
+          <p id="goalConnectionStatus" role="status"></p>
+          <div class="row">
+            <label id="goalProfilePicker" hidden>Профиль<select id="goalProfile"></select></label>
+            <button type="button" id="addGoalProfile">Добавить полоску</button>
+            <button type="button" class="remove-file" id="removeGoalProfile" hidden>Удалить полоску</button>
           </div>
-          <div class="pair">
-            <label>Ширина, px<input type="number" data-key="barWidth"></label>
-            <label>Высота, px<input type="number" data-key="barHeight"></label>
-            <label>Скругление, px<input type="number" data-key="barRadius"></label>
-            <label>Свечение, px<input type="number" data-key="barGlow"></label>
+          <div id="goalSettings" hidden>
+          <label>Название профиля<input id="goalProfileName" maxlength="80" required></label>
+          <label>Ссылка на виджет сбора DonationAlerts
+            <input id="goalWidgetUrl" type="password" placeholder="https://www.donationalerts.com/widget/goal/…" autocomplete="off" spellcheck="false">
+          </label>
+          <p id="goalId"></p>
+          <label>Интервал синхронизации с DA, сек.
+            <input type="number" data-key="barSyncSeconds">
+          </label>
+          <div class="row">
+            <button type="button" class="primary" id="fetchGoal">Получить данные</button>
+            <span id="fetchGoalStatus" role="status"></span>
           </div>
-          <div class="pair">
-            <label>Фон полоски<input aria-label="Цвет фона полоски" type="color" data-key="barTrackColor"></label>
-            <label>Заливка<input aria-label="Цвет заливки" type="color" data-key="barFillColor"></label>
-            <label>Конец градиента<input aria-label="Цвет конца градиента" type="color" data-key="barFillEndColor"></label>
-            <label>Текст<input aria-label="Цвет текста полоски" type="color" data-key="barTextColor"></label>
+          <div class="row">
+            <p id="goalOutput"></p>
+            <button type="button" id="downloadGoal">Скачать HTML для OBS</button>
           </div>
-          <button type="button" id="barFromRotator">Взять цвета и шрифт ротатора</button>
-          <label>Шрифт, установленный в системе<input data-key="barFontFamily" maxlength="200" placeholder="Например, Montserrat"></label>
-          <label class="check"><input type="checkbox" data-key="barEmbedFont">Встроить шрифт заголовка ротатора в CSS</label>
-          <p id="barFontNote"></p>
-          <label class="check"><input type="checkbox" data-key="barTextInside">Текст лежит внутри полоски</label>
-          <h3>Разметка виджета</h3>
-          <label>Селектор полоски<input data-key="barTrackSel" maxlength="200"></label>
-          <label>Селектор заливки<input data-key="barFillSel" maxlength="200"></label>
-          <label>Селектор текста<input data-key="barTextSel" maxlength="200"></label>
-          <label>HTML-дамп виджета для предпросмотра (необязательно)<textarea id="barMarkup" rows="5" spellcheck="false" placeholder="Вставьте разметку виджета цели. Хранится только в этом браузере."></textarea></label>
-          <button type="button" id="barMarkupClear">Вернуть пример</button>
+          <p id="goalStatus" role="status"></p>
+          <div id="goalControls" hidden>
+            <label>Собрано, <span id="goalCurrency"></span>
+              <input id="goalAmount" type="number" min="0" step="any" required>
+            </label>
+            <button type="button" id="goalReset">Вернуть сумму сбора</button>
+            <p>Пробная сумма видна только в предпросмотре.</p>
+          </div>
+          <details class="advanced">
+            <summary>Оформление</summary>
+            <div>
+              <p>Нажмите «Сохранить», чтобы применить оформление профилей в OBS. Для штатного виджета DonationAlerts можно скопировать CSS.</p>
+              <div class="pair">
+                <label>Форма<select data-key="barShape"><option value="rounded">Скруглённая</option><option value="pill">Капсула</option><option value="bar">Прямоугольник</option><option value="tree">Ёлка</option><option value="mug">Кружка пива</option><option value="svg">SVG</option></select></label>
+                <label>Заливка<select data-key="barFill"><option value="horizontal">Слева направо</option><option value="vertical">Снизу вверх</option></select></label>
+              </div>
+              <div id="barSvgOptions" hidden>
+                <label>Файл из data/svg<select data-key="barSvg"></select></label>
+                <button type="button" id="barSvgRefresh">Обновить список SVG</button>
+                <p id="barSvgNote" role="status"></p>
+                <label class="check" id="barRevealOption">
+                  <input type="checkbox" data-key="barReveal">Плавное появление
+                </label>
+              </div>
+              <div class="pair">
+                <label>Ширина, px<input type="number" data-key="barWidth"></label>
+                <label>Высота, px<input type="number" data-key="barHeight"></label>
+                <label>Скругление, px<input type="number" data-key="barRadius"></label>
+                <label>Свечение, px<input type="number" data-key="barGlow"></label>
+              </div>
+              <div class="pair">
+                <label>Фон полоски<input aria-label="Цвет фона полоски" type="color" data-key="barTrackColor"></label>
+                <label>Заливка<input aria-label="Цвет заливки" type="color" data-key="barFillColor"></label>
+                <label>Конец градиента<input aria-label="Цвет конца градиента" type="color" data-key="barFillEndColor"></label>
+                <label>Текст<input aria-label="Цвет текста полоски" type="color" data-key="barTextColor"></label>
+              </div>
+              <div class="pair" id="barPatternOptions" hidden>
+                <label>Цвет узоров<input aria-label="Цвет узоров" type="color" data-key="barPatternColor"></label>
+                <label>Контур узоров<input aria-label="Цвет контура узоров" type="color" data-key="barPatternOutline"></label>
+              </div>
+              <button type="button" id="barFromRotator">Взять цвета и шрифт ротатора</button>
+              <label>Шрифт, установленный в системе<input data-key="barFontFamily" maxlength="200" placeholder="Например, Montserrat"></label>
+              <label class="check"><input type="checkbox" data-key="barEmbedFont">Встроить шрифт заголовка ротатора в CSS</label>
+              <p id="barFontNote"></p>
+              <label class="check"><input type="checkbox" data-key="barTextInside">Текст лежит внутри полоски</label>
+            </div>
+          </details>
+          <details class="advanced">
+            <summary>Разметка виджета</summary>
+            <div>
+              <label>Селектор полоски<input data-key="barTrackSel" maxlength="200"></label>
+              <label>Селектор заливки<input data-key="barFillSel" maxlength="200"></label>
+              <label>Селектор текста<input data-key="barTextSel" maxlength="200"></label>
+              <label>HTML-дамп виджета для предпросмотра (необязательно)<textarea id="barMarkup" rows="5" spellcheck="false" placeholder="Вставьте разметку виджета цели. Хранится только в этом браузере."></textarea></label>
+              <button type="button" id="barMarkupClear">Вернуть пример</button>
+            </div>
+          </details>
+          </div>
         </section>
         <section id="resources" hidden>
           <div class="row spread"><h2>Ресурсы</h2><button id="scan">Обновить</button></div>
@@ -283,7 +306,7 @@
             <button data-download="fonts">Загрузить шрифт</button>
           </div>
           <div class="resource-group">
-            <h3>Иконки</h3>
+            <h3>Иконки и видео</h3>
             <div id="iconList"></div>
             <button data-download="icons">Загрузить медиафайл</button>
           </div>
@@ -353,54 +376,15 @@
                 <label>Направление<select data-key="musicDirection"><option value="horizontal">Горизонтально</option><option value="vertical">Вертикально</option></select></label>
                 <label>Длительность одной фазы, мс<input type="number" data-key="musicMotionDurationMs"></label>
                 <label class="check"><input type="checkbox" data-key="musicAnimateFirst">Анимировать первое появление</label>
-                <label>Движение в покое<select data-key="musicIdleMotion"><option value="none">Нет</option><option value="float">Покачивание</option><option value="wave">Волна по буквам</option></select></label>
-                <label>Сезонный эффект<select data-key="musicSeasonProfile"><option value="none">Без эффекта</option><option value="winter">Снег</option><option value="spring">Лепестки</option><option value="summer">Светлячки</option><option value="autumn">Листья</option></select></label>
-                <label>Скорость движения, %<input type="number" data-key="musicIdleMotionSpeed"></label>
-                <label>Интенсивность движения, %<input type="number" data-key="musicIdleMotionIntensity"></label>
               </div>
             </div>
           </details>
           <button type="button" id="copyMusicStyle">Скопировать глобальные настройки</button>
         </section>
-        <section id="chat" hidden>
-          <h2>Чат Twitch</h2>
-          <p>В OBS добавьте источник «Браузер» с локальным файлом chat.html. Изменения применяются после сохранения.</p>
-          <label>Тема<select data-key="chatTheme"><option value="simple">Простой</option><option value="neon">Неоновый терминал</option><option value="sp-frame">Silver Palace: досье</option><option value="sp-flow">Silver Palace: сильвериум</option><option value="goth">Готика с кружевом</option></select></label>
-          <button type="button" id="copyChatStyle">Скопировать глобальные настройки</button>
-          <label>Шрифт<select data-key="chatFont"><option value="">Шрифт темы</option></select></label>
-          <div class="pair">
-            <label>Скругление, px<input type="number" data-key="chatRadius"></label>
-            <label>Плотность фона, %<input type="number" data-key="chatOpacity"></label>
-          </div>
-          <label>Сезонный эффект<select data-key="chatSeason"><option value="none">Без эффекта</option><option value="winter">Снег</option><option value="spring">Лепестки</option><option value="summer">Светлячки</option><option value="autumn">Листья</option></select></label>
-          <label>Канал Twitch: ник или ссылка<input data-key="chatChannel" maxlength="100"></label>
-          <div class="pair">
-            <label>Сообщений на экране<input type="number" data-key="chatMax"></label>
-            <label>Скрывать через, с (0 = никогда)<input type="number" data-key="chatFade"></label>
-          </div>
-          <label>Размер шрифта<input type="number" data-key="chatSize"></label>
-          <label>Фон сообщения<input type="color" data-key="chatBackgroundColor"></label>
-          <label>Рамка и таблички<input type="color" data-key="chatAccentColor"></label>
-          <label>Текст<input type="color" data-key="chatTextColor"></label>
-          <p>Цвета действуют в темах «Простой» и «Готика», шрифт, скругление и плотность фона — в «Простой».</p>
-          <label>Свой CSS поверх темы<textarea data-key="chatCss" rows="10" maxlength="20000" spellcheck="false" style="width:100%;font-family:monospace"></textarea></label>
-          <p>Как писать: CHAT-CSS.md в папке проекта. Этот файл можно отдать нейросети вместе с описанием желаемого вида.</p>
-        </section>
         <section id="preferences" hidden>
           <h2>Настройки</h2>
           <label>Проверять изменения в OBS каждые, с<input type="number" data-key="pollSeconds"></label>
           <p>От 1 до 604 800 секунд. Новое значение применится после очередной проверки конфигурации.</p>
-          <h3>Пресеты для игр</h3>
-          <section id="presetBar" class="preset-bar" aria-label="Личные пресеты">
-      <label>Профиль для игры<select id="profileSelect"><option value="">Сохранённая конфигурация</option></select></label>
-      <label>Название пресета<input id="presetName" maxlength="40" placeholder="Например, Valorant"></label>
-      <div class="row preset-actions">
-        <button id="presetSave">Сохранить как пресет</button>
-        <button id="presetUpdate" disabled>Обновить выбранный</button>
-        <button id="presetDelete" disabled>Удалить</button>
-      </div>
-      <p id="presetStatus">Пресеты сохраняют надписи и все настройки виджета. Выбор сохранённой конфигурации вернёт последние записанные настройки. Для применения изменений в OBS нажмите «Сохранить».</p>
-    </section>
           <h3>Конфигурация</h3>
           <div class="row"><button id="import">Импорт JSON</button><input id="file" type="file" accept=".json,application/json" hidden><button id="export">Экспорт JSON</button><button id="reset">Сбросить</button></div>
           <h3>Резервные копии</h3>
@@ -431,10 +415,6 @@
         </div>
         <p id="warning" role="status"></p>
       </aside>
-      <aside class="panel" id="chatPane" hidden>
-        <h2>Предпросмотр чата</h2>
-        <iframe id="chatPreview" title="Предпросмотр чата" style="width:100%;height:420px;border:0;background:#15161d"></iframe>
-      </aside>
       <aside class="panel" id="musicPane" hidden>
         <h2>Предпросмотр плашки</h2>
         <div class="canvas">
@@ -445,8 +425,8 @@
       <aside class="panel" id="barPane" hidden>
         <div class="row spread"><h2>Предпросмотр полоски</h2><span class="size" id="barSize"></span></div>
         <div id="barStage"><iframe id="barFrame" title="Предпросмотр донат-полоски" sandbox="allow-same-origin"></iframe></div>
-        <label>Заполнено, %<input type="range" id="barPercent" min="0" max="100" value="62"><output id="barPercentOut">62</output></label>
-        <label>Пример текста<select id="barSample"><option value="short">Короткий</option><option value="long">Длинный</option></select></label>
+        <label>Заполнено, %<input type="range" id="barPercent" min="0" max="100" step="0.01" value="62"><output id="barPercentOut">62</output></label>
+        <label>Пример текста<select id="barSample"><option value="short">Короткий</option><option value="long">Длинный</option><option value="goal" hidden>Данные сбора</option></select></label>
         <h3>CSS для OBS</h3>
         <textarea id="barCss" rows="9" readonly spellcheck="false"></textarea>
         <div class="row"><button class="primary" id="barCopy">Скопировать CSS</button><span id="barCopyStatus" role="status"></span></div>
@@ -461,6 +441,19 @@
       <button class="primary" id="save">Сохранить</button>
     </div>
   </footer>
+  <dialog id="createGoal" aria-labelledby="createGoalTitle">
+    <form id="createGoalForm">
+      <h2 id="createGoalTitle">Добавить полоску</h2>
+      <label>Ссылка на виджет сбора DonationAlerts
+        <input id="newGoalUrl" type="password" placeholder="https://www.donationalerts.com/widget/goal/…" autocomplete="off" spellcheck="false" required autofocus>
+      </label>
+      <p id="createGoalStatus" role="status"></p>
+      <div class="row">
+        <button type="button" id="cancelGoal">Отмена</button>
+        <button type="submit" id="createGoalSubmit" class="primary">Создать</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="removeResource" aria-labelledby="removeTitle" aria-describedby="removeFile removeEffect">
     <h2 id="removeTitle"></h2>
     <strong id="removeFile"></strong>
@@ -475,13 +468,13 @@
   <dialog id="download" aria-labelledby="downloadTitle">
     <form id="downloadForm">
       <h2 id="downloadTitle"></h2>
+      <label id="downloadNameRow">Название иконки<input id="downloadName" maxlength="80" placeholder="По умолчанию — имя файла"></label>
       <label><span id="downloadLabel"></span><input id="downloadUrl" type="url" required autofocus autocomplete="off"></label>
       <div id="localIcon" hidden>
-        <input id="localIconFile" type="file" accept=".png,.svg,.webp,.gif,.webm,image/png,image/svg+xml,image/webp,image/gif,video/webm" hidden>
         <button id="chooseLocalIcon" type="button">Выбрать файл</button>
+        <input id="localIconFile" type="file" accept=".png,.webp,.svg,.gif,.webm" hidden>
         <span id="localIconName" aria-live="polite">или перетащите файл сюда</span>
       </div>
-      <label id="downloadNameRow">Название иконки<input id="downloadName" maxlength="80" placeholder="По умолчанию — имя файла"></label>
       <p id="downloadStatus" role="status"></p>
       <div class="row"><button id="cancelDownload" type="button">Отмена</button><button class="primary" type="submit">Загрузить</button></div>
     </form>
