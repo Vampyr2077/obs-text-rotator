@@ -123,7 +123,17 @@ function add(tags, login, text) {
   const display = document.createElement("span");
   display.className = "display-name";
   display.textContent = tags["display-name"] || login;
-  header.append(display);
+  // Все значки роли перед ником; темы без них прячут .badges.
+  const badges = document.createElement("span");
+  badges.className = "badges";
+  for (const role of ["broadcaster", "moderator", "vip", "subscriber"].filter(name => flags[name])) {
+    const badge = document.createElement("span");
+    badge.className = "badge " + role;
+    badge.title = LABELS[role];
+    badge.append(svg("", "0 0 24 24", ICONS[role]));
+    badges.append(badge);
+  }
+  header.append(badges, display);
 
   identity.append(header);
 

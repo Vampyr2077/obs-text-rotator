@@ -256,6 +256,33 @@ test("personal profiles keep complete normalized settings without an arbitrary c
   assert.throws(() => Config.normalize({ ...base, profiles: [profiles[0], { ...profiles[0], id: "other", name: "VALORANT" }] }), /уникальными/);
 });
 
+test("game presets restore matching bar styles without replacing live donation bindings", () => {
+  const { Config } = createHarness();
+  const base = Config.defaults();
+  const first = {
+    id: "first", name: "First", number: 2, goalId: "123", readKey: "r".repeat(43),
+    style: { barWidth: 480, barSyncSeconds: 5 }
+  };
+  const preset = Config.normalizeSettings({ ...base, barProfiles: [first] });
+  assert.equal(preset.barProfiles[0].readKey, undefined);
+  assert.equal(preset.barProfiles[0].goalId, undefined);
+  const current = Config.normalize({
+    ...base, nextBarNumber: 8,
+    barProfiles: [
+      { ...first, goalId: "456", style: { barWidth: 360, barSyncSeconds: 10 } },
+      { id: "second", name: "Second", number: 4, style: { barWidth: 600 } }
+    ]
+  });
+  const restored = Config.applyPreset(current, preset);
+  assert.equal(restored.barProfiles[0].style.barWidth, 480);
+  assert.equal(restored.barProfiles[0].style.barSyncSeconds, 10);
+  assert.equal(restored.barProfiles[0].goalId, "456");
+  assert.equal(restored.barProfiles[0].readKey, first.readKey);
+  assert.equal(restored.nextBarNumber, 8);
+  assert.deepEqual(restored.barProfiles[1], current.barProfiles[1]);
+  assert.deepEqual(Config.applyPreset(current, base).barProfiles, current.barProfiles);
+});
+
 test("preview includes disabled rows while normal widget queue skips them", () => {
   const h = createHarness();
   const cfg = config(h.Config, [

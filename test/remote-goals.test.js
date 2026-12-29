@@ -29,6 +29,39 @@ function client(fetch, storage = new Map(), address = base) {
   return context;
 }
 
+test("an existing OBS source follows saved styles and SVGs even with stale HTML attributes", async () => {
+  const profile = {
+    id: "one", name: "Test", goalId: "123", readKey: "r".repeat(43),
+    style: { barShape: "svg", barSvg: "bullet-engraved.svg", barWidth: 400 }
+  };
+  const config = { items: [], barProfiles: [profile] };
+  const goal = { id: 123, title: "Test", currency: "RUB", raised_amount: 31, goal_amount: 100 };
+  const obs = client(async url => Response.json(url === "data/config.json" ? config : { data: goal }));
+  const fill = { style: {}, parentElement: { style: { setProperty() {} } } };
+  const main = { style: {}, replaceChildren() {}, querySelector: () => fill };
+  const sheet = {};
+  const legacy = Buffer.from(JSON.stringify({ barWidth: 999 })).toString("base64");
+  Object.assign(obs, {
+    document: {
+      documentElement: { dataset: { profile: "one", style: legacy, svg: "stale", outline: "stale" } },
+      createElement: tag => tag === "main" ? main : tag === "style" ? sheet : {},
+      head: { append() {} }, body: { append() {}, style: {} }
+    },
+    window: { addEventListener() {} }, ResizeObserver: class { observe() {} },
+    setTimeout() {}, atob, escape, console
+  });
+  await vm.runInContext(read("custom-goal/overlay.js"), obs);
+  assert.match(sheet.textContent, /bullet-engraved\.svg/);
+  assert.match(sheet.textContent, /400px/);
+  assert.doesNotMatch(sheet.textContent, /stale|999px/);
+  Object.assign(profile.style, { barWidth: 500, barSvg: "gusli-engraved.svg", barOutlineFile: "gusli-outline.svg" });
+  await obs.refreshStyle();
+  assert.match(sheet.textContent, /gusli-engraved\.svg/);
+  assert.match(sheet.textContent, /gusli-outline\.svg/);
+  assert.match(sheet.textContent, /500px/);
+  assert.equal(fill.style.width, "31%");
+});
+
 test("local editor and OBS use separate keys for two independent profiles", async () => {
   const requests = [];
   const storage = new Map();

@@ -10,6 +10,8 @@ let saved = RotatorConfig.defaults();
 let draft = structuredClone(saved);
 let selected = 0;
 let busy = false;
+let pendingGoalSync = false;
+let goalSyncBaseline;
 let recovery = false;
 let selectedPresetId = "";
 let resources = [];
@@ -44,7 +46,7 @@ function message(text, error = false) {
 }
 
 function dirty() {
-  return removals.size > 0 || JSON.stringify(saved) !== JSON.stringify(draft);
+  return pendingGoalSync || removals.size > 0 || JSON.stringify(saved) !== JSON.stringify(draft);
 }
 
 function syncBackgroundControls() {
@@ -79,6 +81,7 @@ function updateStatus() {
   const changed = dirty();
   $("undo").disabled = !changed || busy;
   $("save").disabled = busy || !project || (!changed && !recovery);
+  $("save").title = project ? "" : "Сначала подключите папку data";
   $("scan").disabled = busy || !project;
   $("pendingResources").hidden = !removals.size;
   $("pendingResources").textContent = removals.size ? "К удалению при сохранении — " + [...removals.keys()].join(", ") : "";
@@ -266,18 +269,13 @@ $("profileSelect").onchange = () => {
   const id = $("profileSelect").value;
   if (!id) {
     if (dirty() && !confirm("Загрузить сохранённую конфигурацию и заменить текущие несохранённые настройки?")) return renderPresets();
-    selectedPresetId = "";
     loadDraft(saved);
-    updatePreview();
-    renderPresets();
     return;
   }
   const profile = draft.profiles.find(item => item.id === id);
   if (!profile) return renderPresets();
   if (dirty() && !confirm("Заменить текущие несохранённые настройки пресетом «" + profile.name + "»?")) return renderPresets();
-  // Icon labels belong to the files, not to a preset.
-  loadDraft({ ...structuredClone(profile.settings), iconNames: { ...profile.settings.iconNames, ...draft.iconNames }, profiles: structuredClone(draft.profiles) }, id);
-  updatePreview();
+  loadDraft(RotatorConfig.applyPreset(draft, profile.settings), id);
   message("Пресет «" + profile.name + "» загружен. Для применения в OBS нажмите «Сохранить».");
 };
 
@@ -426,6 +424,16 @@ function renderFonts() {
   }
 }
 
+function syncSettingsControls() {
+  for (const input of controls) {
+    if (input.dataset.key.startsWith("bar")) continue;
+    const value = draft[input.dataset.key];
+    if (input.type === "checkbox") input.checked = value;
+    else input.value = value;
+  }
+  refreshAllColors();
+}
+
 function loadDraft(config, presetId = "") {
   const restoreFiles = removals.size > 0;
   removals.clear();
@@ -433,15 +441,10 @@ function loadDraft(config, presetId = "") {
   if (!Array.isArray(draft.profiles)) draft.profiles = [];
   selectedPresetId = presetId;
   renderFonts();
-  for (const input of controls) {
-    const value = draft[input.dataset.key];
-    if (input.type === "checkbox") input.checked = value;
-    else input.value = value;
-  }
-  refreshAllColors();
+  syncSettingsControls();
   renderPresets();
+  loadBarProfiles();
   selectItem(0);
-  if (typeof loadBarProfiles === "function") loadBarProfiles();
   if (restoreFiles && project) scanResources().catch(error => message("Не удалось обновить ресурсы: " + error.message, true));
 }
 
@@ -473,6 +476,10 @@ function openTab(id) {
   const returning = $("rotatorPane").hidden && showRotator;
   $("rotatorPane").hidden = !showRotator;
   $("barPane").hidden = id !== "bar" || !draft.barProfiles?.length;
+  if (!$("barPane").hidden) {
+    loadBarFont();
+    refreshBar(true);
+  }
   $("musicPane").hidden = id !== "music";
   $("chatPane").hidden = id !== "chat";
   updateChatPreview();
@@ -493,7 +500,7 @@ for (const input of controls) {
   const key = input.dataset.key;
   if (input.type === "number") {
     [input.min, input.max] = RotatorConfig.limits[key];
-    input.step = /^(width|height|music(Sync|Pause)Seconds)$/.test(key) ? "1" : "any";
+    input.step = /^(width|height|music(Sync|Pause)Seconds|bar(Width|Height|Radius|Glow|SyncSeconds))$/.test(key) ? "1" : "any";
     input.required = true;
   }
   const commitControl = () => {
@@ -514,13 +521,7 @@ for (const input of controls) {
         if (backgroundFields.every(field => draft[field] === oldPreset[field])) {
           for (const field of backgroundFields) draft[field] = defaults[field];
         }
-        for (const control of controls) {
-          const value = draft[control.dataset.key];
-          if (value == null) continue;
-          if (control.type === "checkbox") control.checked = value;
-          else control.value = value;
-        }
-        refreshAllColors();
+        syncSettingsControls();
       }
     }
     if (key === "barShape" || key === "barSvg") {
@@ -534,13 +535,7 @@ for (const input of controls) {
       for (const field of ["backgroundType", "backgroundColor", "backgroundEnabled", "backgroundOpacity", "gradientStartColor", "gradientEndColor", "gradientAngle", "glassColor", "glassShine", "glassBorder", "fadeColor", "fadeDirection", "fadeWidth"]) {
         if (Object.hasOwn(preset, field)) draft[field] = preset[field];
       }
-      for (const control of controls) {
-        const value = draft[control.dataset.key];
-        if (value == null) continue;
-        if (control.type === "checkbox") control.checked = value;
-        else control.value = value;
-      }
-      refreshAllColors();
+      syncSettingsControls();
     }
     if (key === "backgroundType") draft.backgroundEnabled = draft.backgroundType !== "none";
     else if (["backgroundColor", "gradientStartColor", "gradientEndColor", "gradientAngle", "glassColor", "glassShine", "glassBorder", "fadeColor", "fadeDirection", "fadeWidth", "backgroundOpacity"].includes(key) && draft.backgroundType !== "none") {
@@ -775,6 +770,7 @@ async function connect(handle) {
     $("setupMessage").textContent = "";
     $("reconnect").hidden = true;
     loadDraft(keep ? draft : saved);
+    if (!DA_API_BASE) syncSavedGoals(saved).catch(error => { $("goalConnectionStatus").textContent = error.message; });
     if (recovery) openTab("preferences");
     else if (!$("music").hidden) refreshMusic();
     await rememberedFolder(handle).catch(() => {});
@@ -901,56 +897,78 @@ $("scan").onclick = () => {
   scanResources().catch(error => message("Не удалось обновить ресурсы: " + error.message, true));
 };
 
-$("save").onclick = async () => {
-  const invalid = controls.find(input => !input.validity.valid) ||
-    ($("durationSeconds").value !== "" && !$("durationSeconds").validity.valid ? $("durationSeconds") : null);
-  if (invalid) {
-    openTab(invalid.closest("section").id);
-    invalid.reportValidity();
-    return;
+function showSaveError(input) {
+  const section = input.closest("section");
+  if (section) openTab(section.id);
+  for (let parent = input.parentElement; parent && parent !== section; parent = parent.parentElement) {
+    if (parent.tagName === "DETAILS") parent.open = true;
   }
+  const name = input.getAttribute("aria-label") || input.closest("label")?.textContent.trim() || input.dataset.key;
+  message(`Не удалось сохранить. ${name} — ${input.validationMessage}`, true);
+  input.reportValidity();
+}
+
+$("save").onclick = async () => {
+  const hasProfiles = draft.barProfiles.length > 0;
+  const settingsInputs = hasProfiles ? controls : controls.filter(input => !input.dataset.key.startsWith("bar"));
+  const profileInputs = hasProfiles ? [$("goalProfileName"), $("goalWidgetUrl")] : [];
+  const invalid = [...settingsInputs, ...profileInputs, $("durationSeconds")].find(input => !input.validity.valid);
+  if (invalid) return showSaveError(invalid);
   const problem = draft.items.findIndex(item => item.durationSeconds !== null &&
     (!Number.isFinite(item.durationSeconds) || item.durationSeconds < 1 || item.durationSeconds > 3600));
   if (problem >= 0) {
     openTab("messages");
     selectItem(problem);
-    $("durationSeconds").reportValidity();
-    return;
+    return showSaveError($("durationSeconds"));
   }
   lockEditor(true);
+  message("Сохраняю настройки…");
   let result;
   let failed = false;
+  let written = false;
   try {
     const config = RotatorConfig.normalize(draft);
-    const previous = saved;
+    const retry = pendingGoalSync;
+    if (!retry) goalSyncBaseline = saved;
     const files = [...removals.values()];
-    result = await project.save(config, files);
+    const html = files.filter(item => item.kind === "goalHtml");
+    result = await project.save(config, files.filter(item => item.kind !== "goalHtml"));
+    written = true;
     saved = config;
+    draft = structuredClone(config);
     recovery = false;
-    if (typeof syncSavedGoals === "function") {
-      try {
-        const warning = await syncSavedGoals(config, [], previous);
-        if (warning) result = warning;
-      } catch (error) {
-        result = "Настройки сохранены, но синхронизация DonationAlerts не выполнена: " + error.message;
-        failed = true;
-      }
-    }
     if (files.length) {
       removals.clear();
+      for (const item of html) removals.set("goal-" + item.number + ".html", item);
+    }
+    pendingGoalSync = Boolean(DA_API_BASE);
+    if (pendingGoalSync) message("Настройки сохранены. Проверяю синхронизацию с сервером…");
+    const warning = await syncSavedGoals(config, html, goalSyncBaseline, retry).catch(error => {
+      const ids = new Set(config.barProfiles.map(profile => profile.id));
+      goalSyncBaseline = { barProfiles: [...config.barProfiles,
+        ...goalSyncBaseline.barProfiles.filter(profile => !ids.has(profile.id))] };
+      throw error;
+    });
+    pendingGoalSync = false;
+    removals.clear();
+    if (warning) result = warning;
+    if (files.length) {
       await scanResources().catch(() => { result = result || "Сохранено. Обновите список ресурсов."; });
     }
-    await showHistory().catch(() => { result = "Сохранено. Список копий недоступен."; });
+    await showHistory().catch(() => { result = result || "Сохранено. Список копий недоступен."; });
+    failed = Boolean(result);
   } catch (error) {
     failed = true;
-    result = error.message;
+    result = written && pendingGoalSync
+      ? "Настройки сохранены локально. Ошибка синхронизации — " + error.message
+      : error.message;
     if (error.name === "NotAllowedError") {
       $("setup").hidden = false;
       $("reconnect").hidden = false;
     }
   } finally {
     lockEditor(false);
-    if (result) message(result, failed);
+    message(result || "Настройки сохранены.", failed);
   }
 };
 
@@ -1002,4 +1020,4 @@ async function initialize() {
     else $("reconnect").hidden = false;
   } catch (error) { $("setupMessage").textContent = error.message; }
 }
-initialize();
+document.addEventListener("DOMContentLoaded", initialize);
