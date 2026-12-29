@@ -170,7 +170,17 @@ function buildBarCss(c, font, svg, customOutline) {
   if (c.barTextInside && !mug) trackRules.push("position: relative");
   if (masked) {
     const mask = 'url("' + (outline || svg) + '") center / 100% 100% no-repeat';
-    trackRules.push("position: relative", "border-radius: 0", "mask: " + mask, "-webkit-mask: " + mask);
+    // Chromium/OBS Browser Source is more reliable with explicit mask longhands.
+    // Keep the shorthand for Firefox/WebKit compatibility, then pin the image geometry.
+    trackRules.push(
+      "position: relative", "border-radius: 0",
+      "mask: " + mask, "-webkit-mask: " + mask,
+      'mask-image: url("' + (outline || svg) + '")',
+      '-webkit-mask-image: url("' + (outline || svg) + '")',
+      "mask-position: center", "-webkit-mask-position: center",
+      "mask-size: 100% 100%", "-webkit-mask-size: 100% 100%",
+      "mask-repeat: no-repeat", "-webkit-mask-repeat: no-repeat"
+    );
   }
   else if (tree) trackRules.push("clip-path: " + barPolygon(vertical));
   else if (mug) trackRules.push("position: relative", "clip-path: " + barMugPolygon(false));

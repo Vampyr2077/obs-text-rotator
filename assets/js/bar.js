@@ -149,7 +149,14 @@ $("createGoalForm").onsubmit = async event => {
 };
 $("downloadGoal").onclick = () => {
   const profile = activeProfile();
+  // Make the downloaded overlay self-contained with respect to its appearance.
+  // OBS must not depend on a possibly stale data/config.json for SVG selection.
+  const encode = value => btoa(unescape(encodeURIComponent(value || "")));
+  const svgSource = barSvgFiles.get(profile.style.barSvg)?.source || "";
+  const outlineSource = barSvgFiles.get(profile.style.barOutlineFile)?.source || "";
   const html = '<!doctype html><html lang="ru" data-profile="' + profile.id +
+    '" data-style="' + encode(JSON.stringify(profile.style)) +
+    '" data-svg="' + encode(svgSource) + '" data-outline="' + encode(outlineSource) +
     '"><meta charset="utf-8"><title>Сбор донатов</title><script defer src="assets/js/config.js"></script><script defer src="custom-goal/server-address.js"></script><script defer src="custom-goal/goal.js"></script><script defer src="custom-goal/overlay.js"></script><body></body></html>';
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([html], { type: "text/html" }));
@@ -170,6 +177,7 @@ async function scanBarSvg() {
     const height = box?.[3] || parseFloat(root.getAttribute("height"));
     files.set(entry.name, {
       ratio: width / height,
+      source,
       url: "data:image/svg+xml," + encodeURIComponent(source).replaceAll("'", "%27")
     });
   }
